@@ -1,0 +1,90 @@
+import { invoke } from '@tauri-apps/api/core'
+import { listen, type UnlistenFn } from '@tauri-apps/api/event'
+import type {
+  AppData,
+  Category,
+  Priority,
+  SettingsPatch,
+  Task,
+  TaskDraft,
+} from './types'
+
+export const api = {
+  getAppData: () => invoke<AppData>('get_app_data'),
+
+  createTask: (draft: TaskDraft) => invoke<AppData>('create_task', { draft }),
+
+  updateTask: (id: string, draft: TaskDraft) =>
+    invoke<AppData>('update_task', { id, draft }),
+
+  setTaskCompleted: (id: string, completed: boolean) =>
+    invoke<AppData>('set_task_completed', { id, completed }),
+
+  deleteTask: (id: string) => invoke<AppData>('delete_task', { id }),
+
+  createCategory: (name: string, color: string) =>
+    invoke<AppData>('create_category', { name, color }),
+
+  updateCategory: (id: string, name: string, color: string) =>
+    invoke<AppData>('update_category', { id, name, color }),
+
+  deleteCategory: (id: string) =>
+    invoke<AppData>('delete_category', { id }),
+
+  updateSettings: (patch: SettingsPatch) =>
+    invoke<AppData>('update_settings', { patch }),
+
+  expandWidget: () => invoke<void>('expand_widget'),
+  collapseWidget: () => invoke<void>('collapse_widget'),
+  saveWidgetPosition: (x: number, y: number) =>
+    invoke<void>('save_widget_position', { x, y }),
+  openMain: () => invoke<void>('open_main'),
+  hideMain: () => invoke<void>('hide_main'),
+  quitApp: () => invoke<void>('quit_app'),
+}
+
+export interface NewTaskOptions {
+  title: string
+  priority?: Priority
+  categoryId?: string | null
+  dueDate?: string | null
+  notes?: string
+}
+
+export function emptyDraft(options: NewTaskOptions): TaskDraft {
+  return {
+    title: options.title,
+    notes: options.notes ?? '',
+    categoryId: options.categoryId ?? null,
+    priority: options.priority ?? 'none',
+    dueDate: options.dueDate ?? null,
+  }
+}
+
+export function draftFromTask(task: Task): TaskDraft {
+  return {
+    title: task.title,
+    notes: task.notes,
+    categoryId: task.categoryId,
+    priority: task.priority,
+    dueDate: task.dueDate,
+  }
+}
+
+export function listenForData(
+  listener: (data: AppData) => void,
+): Promise<UnlistenFn> {
+  return listen<AppData>('data:changed', (event) => listener(event.payload))
+}
+
+export function listenForWidgetReset(listener: () => void): Promise<UnlistenFn> {
+  return listen('widget:reset', listener)
+}
+
+export function listenForCollapseRequest(
+  listener: () => void,
+): Promise<UnlistenFn> {
+  return listen('widget:request-collapse', listener)
+}
+
+export type { Category }
