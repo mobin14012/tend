@@ -1,16 +1,18 @@
 import { useRef, useState } from 'react'
-import { ArrowUp, LoaderCircle, Plus, SlidersHorizontal } from 'lucide-react'
+import { ArrowUp, LoaderCircle, Mic, Plus, SlidersHorizontal } from 'lucide-react'
 
 interface CaptureBarProps {
   placeholder?: string
   onCreate: (title: string) => Promise<void>
   onDetails: (title: string) => void
+  onVoice: () => void
 }
 
 export function CaptureBar({
   placeholder = 'Add a task…',
   onCreate,
   onDetails,
+  onVoice,
 }: CaptureBarProps) {
   const [title, setTitle] = useState('')
   const [busy, setBusy] = useState(false)
@@ -60,6 +62,8 @@ export function CaptureBar({
           autoComplete="off"
         />
         <kbd className="capture-hint">↵</kbd>
+        <button type="button" className="capture-detail-button" aria-label="Speak a task" title="Speak a task"
+          onClick={onVoice}><Mic size={16} /></button>
         <button
           type="button"
           className="capture-detail-button"

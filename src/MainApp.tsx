@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Check, Moon, Plus, Settings2, Sun } from 'lucide-react'
+import { Check, Moon, Pause, Play, Plus, Settings2, Sun, Volume2, VolumeX } from 'lucide-react'
 import { useAppData } from './hooks/useAppData'
 import { useTheme } from './hooks/useTheme'
 import { api } from './lib/api'
@@ -9,6 +9,7 @@ import {
   formatUppercaseDate,
   isOverdue,
   todayKey,
+  yesterdayKey,
 } from './lib/dates'
 import { tasksForView, todayProgress, type ViewId } from './lib/tasks'
 import type { Task } from './lib/types'
@@ -21,6 +22,9 @@ import { TaskDialog } from './components/TaskDialog'
 import { TaskRow } from './components/TaskRow'
 import { TendMark } from './components/TendMark'
 import { WindowControls } from './components/WindowControls'
+import { VoiceDialog } from './components/VoiceDialog'
+import { briefing } from './voice/speech'
+import { useSpeech } from './voice/useSpeech'
 
 type DialogState =
   | { kind: 'new'; title?: string; task?: undefined }
@@ -33,11 +37,14 @@ export function MainApp() {
   const [view, setView] = useState<ViewId>('today')
   const [dialog, setDialog] = useState<DialogState>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [voiceOpen, setVoiceOpen] = useState(false)
+  const { status: speechStatus, speak, stop, togglePause, message: speechMessage } = useSpeech()
   const [settingsFocusLists, setSettingsFocusLists] = useState(false)
   const [widgetBusy, setWidgetBusy] = useState(false)
   const [leavingIds, setLeavingIds] = useState<Set<string>>(new Set())
   const [notice, setNotice] = useState<string | null>(null)
   const noticeTimer = useRef<number | null>(null)
+  const briefingPending = useRef(false)
 
   const notify = useCallback((message: string | null) => {
     setNotice(message)
@@ -62,6 +69,38 @@ export function MainApp() {
     }
   }, [data, view])
 
+  const readToday = async () => {
+    try {
+      const latest = await api.getAppData()
+      setData(latest)
+      const text = briefing(latest.tasks, todayKey(), 'today')
+      if (!speak(text, latest.settings)) notify('Speech playback is unavailable.')
+      else notify(text)
+    } catch (cause) {
+      notify(cause instanceof Error ? cause.message : String(cause))
+    }
+  }
+
+  useEffect(() => {
+    if (!data?.settings.dailyBriefing) return
+    const check = () => {
+      if (document.visibilityState !== 'visible') return
+      const today = todayKey()
+      if (new Date().toTimeString().slice(0, 5) < data.settings.briefingTime ||
+        window.localStorage.getItem('tend:briefing-last-date') === today || briefingPending.current) return
+      briefingPending.current = true
+      void api.getAppData().then((latest) => {
+        if (latest.settings.dailyBriefing && speak(briefing(latest.tasks, today, 'today'), latest.settings)) {
+          window.localStorage.setItem('tend:briefing-last-date', today)
+        }
+      }).catch((cause: unknown) => notify(cause instanceof Error ? cause.message : String(cause)))
+        .finally(() => { briefingPending.current = false })
+    }
+    const timer = window.setInterval(check, 30_000)
+    check()
+    return () => window.clearInterval(timer)
+  }, [data?.settings.dailyBriefing, data?.settings.briefingTime, speak, notify])
+
   const selectedCategory =
     view.startsWith('category:')
       ? data?.categories.find((category) => category.id === view.slice(9))
@@ -71,6 +110,7 @@ export function MainApp() {
 
   const defaultTaskFields = () => {
     if (view === 'today') return { dueDate: todayKey() }
+    if (view === 'yesterday') return { dueDate: yesterdayKey() }
     if (view === 'upcoming') return { dueDate: addDaysToKey(todayKey(), 1) }
     if (view.startsWith('category:')) {
       return { categoryId: view.slice('category:'.length) }
@@ -204,7 +244,7 @@ export function MainApp() {
   const renderEmpty = () => {
     if (view === 'completed') return <EmptyState kind="completed" />
     const kind =
-      view === 'today' || view === 'upcoming' || view === 'all'
+      view === 'today' || view === 'yesterday' || view === 'upcoming' || view === 'all'
         ? view
         : 'category'
     return <EmptyState kind={kind} onAdd={() => openNewTask()} />
@@ -273,6 +313,13 @@ export function MainApp() {
               </div>
 
               <div className="view-head-actions">
+                <div className="voice-head-actions">
+                  <button type="button" className="button-secondary" onClick={() => void readToday()} title="Read today's pending tasks"><Volume2 size={15} /> Read today's tasks</button>
+                  {speechStatus !== 'idle' ? <>
+                    <button type="button" className="icon-button" aria-label={speechStatus === 'paused' ? 'Resume speech' : 'Pause speech'} onClick={togglePause}>{speechStatus === 'paused' ? <Play size={15} /> : <Pause size={15} />}</button>
+                    <button type="button" className="icon-button" aria-label="Stop speech" onClick={stop}><VolumeX size={15} /></button>
+                  </> : null}
+                </div>
                 <div className="header-progress" aria-label="Overall completion">
                   <ProgressRing progress={overallProgress} size={44} stroke={2.2}>
                     <span className="header-progress-number">
@@ -300,6 +347,7 @@ export function MainApp() {
                 placeholder={capturePlaceholder(view, selectedCategory?.name)}
                 onCreate={handleQuickCreate}
                 onDetails={(title) => openNewTask(title)}
+                onVoice={() => setVoiceOpen(true)}
               />
             ) : null}
 
@@ -373,6 +421,10 @@ export function MainApp() {
           onSaved={setData}
         />
       ) : null}
+      {voiceOpen ? <VoiceDialog data={data} onSaved={setData} onClose={() => setVoiceOpen(false)}
+        onSpeak={(text) => { speak(text, data.settings) }}
+        onViewDate={(date) => { if (date === todayKey()) setView('today'); else if (date === yesterdayKey()) setView('yesterday'); else setView('all') }} /> : null}
+      {speechMessage ? <p className="speech-warning" role="status">{speechMessage}</p> : null}
 
       {notice ? (
         <div className="toast" role="status">
@@ -393,6 +445,9 @@ function getHeading(view: ViewId, categoryName?: string) {
       title: 'Today',
       description: 'The day, at a glance.',
     }
+  }
+  if (view === 'yesterday') {
+    return { eyebrow: 'THE DAY BEFORE', title: 'Yesterday', description: 'A look back at what remains.' }
   }
   if (view === 'upcoming') {
     return {
@@ -424,6 +479,7 @@ function getHeading(view: ViewId, categoryName?: string) {
 
 function capturePlaceholder(view: ViewId, categoryName?: string): string {
   if (view === 'today') return 'Add a task for today…'
+  if (view === 'yesterday') return 'Add a task for yesterday…'
   if (view === 'upcoming') return 'Add something for tomorrow…'
   if (view.startsWith('category:')) {
     return categoryName ? `Add to ${categoryName}…` : 'Add to this list…'

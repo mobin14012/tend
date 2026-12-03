@@ -6,6 +6,7 @@ import {
   LogOut,
   Monitor,
   Moon,
+  Volume2,
   Plus,
   Sun,
   Trash2,
@@ -44,8 +45,17 @@ export function SettingsDialog({
   const [listBusy, setListBusy] = useState(false)
   const [deleteListId, setDeleteListId] = useState<string | null>(null)
   const [confirmQuit, setConfirmQuit] = useState(false)
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([])
   const listInputRef = useRef<HTMLInputElement>(null)
   const listsRef = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    if (!('speechSynthesis' in window)) return
+    const refresh = () => setVoices(window.speechSynthesis.getVoices())
+    refresh()
+    window.speechSynthesis.addEventListener('voiceschanged', refresh)
+    return () => window.speechSynthesis.removeEventListener('voiceschanged', refresh)
+  }, [])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -329,6 +339,44 @@ export function SettingsDialog({
                   New list
                 </button>
               )}
+            </div>
+          </section>
+
+          <section className="settings-section">
+            <div className="settings-section-copy">
+              <h3><Volume2 size={16} /> Voice &amp; sound</h3>
+              <p>Commands use your microphone and your configured speech provider. Recordings are never saved.</p>
+            </div>
+            <div className="setting-rows voice-settings">
+              <label className="setting-row"><span className="setting-row-copy"><span>Recognition language</span><small>Auto Detect supports mixed speech when your provider does.</small></span>
+                <select className="field-control" value={data.settings.voiceLanguage} disabled={busySetting !== null}
+                  onChange={(event) => void updateSetting('language', { voiceLanguage: event.target.value as 'auto' | 'en' | 'bn' })}>
+                  <option value="auto">Auto Detect</option><option value="en">English</option><option value="bn">Bangla</option>
+                </select>
+              </label>
+              <label className="setting-row"><span className="setting-row-copy"><span>Playback voice</span><small>Installed Windows voices; unavailable voices fall back to default.</small></span>
+                <select className="field-control" value={data.settings.voiceName} disabled={busySetting !== null}
+                  onChange={(event) => void updateSetting('voice', { voiceName: event.target.value })}>
+                  <option value="">System default</option>
+                  {voices.map((voice) => <option key={voice.voiceURI} value={voice.voiceURI}>{voice.name} · {voice.lang}</option>)}
+                </select>
+              </label>
+              <label className="setting-row"><span className="setting-row-copy"><span>Speech rate</span><small>{data.settings.speechRate.toFixed(1)}×</small></span>
+                <input type="range" min="0.6" max="1.5" step="0.1" value={data.settings.speechRate} disabled={busySetting !== null}
+                  onChange={(event) => void updateSetting('rate', { speechRate: Number(event.target.value) })} />
+              </label>
+              <label className="setting-row"><span className="setting-row-copy"><span>Volume</span><small>{Math.round(data.settings.speechVolume * 100)}%</small></span>
+                <input type="range" min="0" max="1" step="0.1" value={data.settings.speechVolume} disabled={busySetting !== null}
+                  onChange={(event) => void updateSetting('volume', { speechVolume: Number(event.target.value) })} />
+              </label>
+              <div className="setting-row"><span className="setting-row-copy"><span>Daily spoken briefing</span><small>Opt in to speak once a day while the main window is open and active.</small></span>
+                <Toggle checked={data.settings.dailyBriefing} label="Enable daily spoken briefing" disabled={busySetting !== null}
+                  onChange={(dailyBriefing) => void updateSetting('briefing', { dailyBriefing })} />
+              </div>
+              {data.settings.dailyBriefing ? <label className="setting-row"><span className="setting-row-copy"><span>Briefing time</span><small>Your local time. Tend must be open and active.</small></span>
+                <input type="time" className="field-control" value={data.settings.briefingTime} disabled={busySetting !== null}
+                  onChange={(event) => void updateSetting('briefing-time', { briefingTime: event.target.value })} />
+              </label> : null}
             </div>
           </section>
 

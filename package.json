@@ -1,7 +1,7 @@
 {
   "name": "tend",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "A tiny, always-on-top desktop to-do widget and calm task manager.",
   "type": "module",
   "scripts": {
@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "typecheck": "tsc -b",
     "lint": "oxlint",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs && cargo test --manifest-path src-tauri/Cargo.toml",
     "tauri": "tauri",
     "desktop": "tauri dev",
     "package": "tauri build"

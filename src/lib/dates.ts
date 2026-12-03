@@ -24,6 +24,14 @@ export function todayKey(): string {
   return toDateKey(new Date())
 }
 
+export function yesterdayKey(): string {
+  return addDaysToKey(todayKey(), -1)
+}
+
+export function isValidDateKey(key: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(key) && toDateKey(fromDateKey(key)) === key
+}
+
 export function addDaysToKey(key: string, days: number): string {
   const date = fromDateKey(key)
   date.setDate(date.getDate() + days)

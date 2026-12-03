@@ -2,7 +2,7 @@ import { Plus } from 'lucide-react'
 import { ProgressRing } from './ProgressRing'
 
 interface EmptyStateProps {
-  kind: 'today' | 'upcoming' | 'all' | 'completed' | 'category'
+  kind: 'today' | 'yesterday' | 'upcoming' | 'all' | 'completed' | 'category'
   onAdd?: () => void
 }
 
@@ -14,6 +14,12 @@ const copy: Record<
     title: 'Today is clear.',
     body: 'Nothing calling for you right now. Leave some room, or add one small thing.',
     action: 'Add for today',
+    progress: 0,
+  },
+  yesterday: {
+    title: 'Yesterday is clear.',
+    body: 'Nothing remains from yesterday. You can still add a task to that date.',
+    action: 'Add for yesterday',
     progress: 0,
   },
   upcoming: {

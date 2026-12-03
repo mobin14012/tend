@@ -1,8 +1,9 @@
 import type { Task } from './types'
-import { isOverdue, isToday, isUpcoming, todayKey } from './dates'
+import { isOverdue, isToday, isUpcoming, todayKey, yesterdayKey } from './dates'
 
 export type ViewId =
   | 'today'
+  | 'yesterday'
   | 'upcoming'
   | 'all'
   | 'completed'
@@ -35,8 +36,9 @@ export function tasksForView(tasks: Task[], view: ViewId): Task[] {
 
   if (view === 'completed') return sortCompletedTasks(completed)
   if (view === 'today') {
-    return sortOpenTasks(open.filter((task) => isToday(task.dueDate) || isOverdue(task.dueDate)))
+    return sortOpenTasks(open.filter((task) => isToday(task.dueDate) || (isOverdue(task.dueDate) && task.dueDate !== yesterdayKey())))
   }
+  if (view === 'yesterday') return sortOpenTasks(open.filter((task) => task.dueDate === yesterdayKey()))
   if (view === 'upcoming') {
     return sortOpenTasks(open.filter((task) => isUpcoming(task.dueDate)))
   }

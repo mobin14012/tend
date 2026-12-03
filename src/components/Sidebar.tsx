@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import {
   CalendarDays,
+  History,
   CheckCircle2,
   Layers3,
   Plus,
@@ -8,7 +9,7 @@ import {
   Sun,
 } from 'lucide-react'
 import type { AppData } from '../lib/types'
-import { todayKey } from '../lib/dates'
+import { todayKey, yesterdayKey } from '../lib/dates'
 import type { ViewId } from '../lib/tasks'
 import { allDoneCount, openTaskCounts, todayProgress } from '../lib/tasks'
 import { ProgressRing } from './ProgressRing'
@@ -35,8 +36,9 @@ export function Sidebar({
   const openTasks = data.tasks.filter((task) => !task.completed)
   const upcomingCount = openTasks.filter((task) => task.dueDate && task.dueDate > todayKey()).length
   const todayCount = openTasks.filter(
-    (task) => task.dueDate === todayKey() || (task.dueDate && task.dueDate < todayKey()),
+    (task) => task.dueDate === todayKey() || (task.dueDate && task.dueDate < yesterdayKey()),
   ).length
+  const yesterdayCount = openTasks.filter((task) => task.dueDate === yesterdayKey()).length
   const completedCount = data.tasks.length - openTasks.length
   const overall = allDoneCount(data.tasks)
   const today = todayProgress(data.tasks)
@@ -53,6 +55,13 @@ export function Sidebar({
             count={todayCount}
             active={view === 'today'}
             onClick={() => onView('today')}
+          />
+          <SidebarItem
+            icon={<History size={16} />}
+            label="Yesterday"
+            count={yesterdayCount}
+            active={view === 'yesterday'}
+            onClick={() => onView('yesterday')}
           />
           <SidebarItem
             icon={<CalendarDays size={16} />}

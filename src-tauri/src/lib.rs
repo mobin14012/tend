@@ -2,6 +2,7 @@ mod commands;
 mod database;
 mod models;
 mod system;
+mod transcription;
 
 use tauri::{Manager, WindowEvent};
 use tauri_plugin_autostart::MacosLauncher;
@@ -19,9 +20,8 @@ fn run_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .path()
         .app_local_data_dir()
         .map_err(|error| setup_error(format!("Could not locate the Tend data folder: {error}")))?;
-    std::fs::create_dir_all(&data_dir).map_err(|error| {
-        setup_error(format!("Could not create the Tend data folder: {error}"))
-    })?;
+    std::fs::create_dir_all(&data_dir)
+        .map_err(|error| setup_error(format!("Could not create the Tend data folder: {error}")))?;
 
     let store = Store::open(&data_dir.join("tend.sqlite3")).map_err(setup_error)?;
     app.manage(store);
@@ -50,9 +50,11 @@ fn run_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _arguments, _cwd| {
-            let _ = system::open_main_window(app);
-        }))
+        .plugin(tauri_plugin_single_instance::init(
+            |app, _arguments, _cwd| {
+                let _ = system::open_main_window(app);
+            },
+        ))
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
             Some(vec!["--background"]),
@@ -82,6 +84,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_app_data,
+            commands::transcribe_audio,
+            commands::voice_provider_status,
             commands::create_task,
             commands::update_task,
             commands::set_task_completed,

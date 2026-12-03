@@ -1,10 +1,8 @@
 use tauri::{
-    menu::{
-        CheckMenuItem, CheckMenuItemBuilder, MenuBuilder, MenuItemBuilder, PredefinedMenuItem,
-    },
+    menu::{CheckMenuItem, CheckMenuItemBuilder, MenuBuilder, MenuItemBuilder, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Emitter, LogicalSize, Manager, Monitor, PhysicalPosition, PhysicalSize, WebviewWindow,
-    Wry,
+    AppHandle, Emitter, LogicalSize, Manager, Monitor, PhysicalPosition, PhysicalSize,
+    WebviewWindow, Wry,
 };
 use tauri_plugin_autostart::ManagerExt;
 
@@ -138,12 +136,23 @@ pub fn expand_widget(app: &AppHandle) -> Result<(), String> {
         anchor_y
     };
 
-    x = clamp_axis(x, work_area.0 + margin, right_limit - panel_size.width as i32);
-    y = clamp_axis(y, work_area.1 + margin, bottom_limit - panel_size.height as i32);
+    x = clamp_axis(
+        x,
+        work_area.0 + margin,
+        right_limit - panel_size.width as i32,
+    );
+    y = clamp_axis(
+        y,
+        work_area.1 + margin,
+        bottom_limit - panel_size.height as i32,
+    );
 
     let _ = store.set_widget_position(anchor_x, anchor_y);
     window
-        .set_size(LogicalSize::new(WIDGET_EXPANDED_WIDTH, WIDGET_EXPANDED_HEIGHT))
+        .set_size(LogicalSize::new(
+            WIDGET_EXPANDED_WIDTH,
+            WIDGET_EXPANDED_HEIGHT,
+        ))
         .map_err(window_error)?;
     window
         .set_position(PhysicalPosition::new(x, y))
@@ -157,15 +166,14 @@ pub fn collapse_widget(app: &AppHandle) -> Result<(), String> {
     let store = app.try_state::<Store>();
     let window = widget_window(app)?;
     let settings = store.as_ref().and_then(|store| store.settings().ok());
-    let (saved_x, saved_y) = match settings.and_then(|settings| {
-        settings.widget_x.zip(settings.widget_y)
-    }) {
-        Some((x, y)) => (x, y),
-        None => {
-            let position = window.outer_position().map_err(window_error)?;
-            (position.x, position.y)
-        }
-    };
+    let (saved_x, saved_y) =
+        match settings.and_then(|settings| settings.widget_x.zip(settings.widget_y)) {
+            Some((x, y)) => (x, y),
+            None => {
+                let position = window.outer_position().map_err(window_error)?;
+                (position.x, position.y)
+            }
+        };
     let monitor = monitor_for_point(app, saved_x, saved_y)
         .or_else(|| window.current_monitor().ok().flatten())
         .or_else(|| primary_monitor(app))
@@ -265,43 +273,41 @@ pub fn create_tray(app: &AppHandle) -> Result<(), String> {
         .tooltip("Tend — tasks within reach")
         .menu(&menu)
         .show_menu_on_left_click(false)
-        .on_menu_event(move |app, event| {
-            match event.id().as_ref() {
-                "open" => {
-                    let _ = open_main_window(app);
-                }
-                "widget_toggle" => {
-                    let store = app.state::<Store>();
-                    if let Ok(enabled) = widget_item_for_menu.is_checked() {
-                        let result = store
-                            .set_setting("widget_enabled", if enabled { "true" } else { "false" })
-                            .and_then(|_| apply_widget_visibility(app, &store, enabled));
-                        if result.is_err() {
-                            let _ = widget_item_for_menu.set_checked(!enabled);
-                        }
-                    }
-                    let _ = sync_tray(app, &store);
-                    let _ = commands::publish_data(app, &store);
-                }
-                "launch_toggle" => {
-                    let store = app.state::<Store>();
-                    if let Ok(enabled) = launch_item_for_menu.is_checked() {
-                        let result = set_autostart(app, enabled).and_then(|_| {
-                            store.set_setting(
-                                "launch_at_startup",
-                                if enabled { "true" } else { "false" },
-                            )
-                        });
-                        if result.is_err() {
-                            let _ = launch_item_for_menu.set_checked(!enabled);
-                        }
-                    }
-                    let _ = sync_tray(app, &store);
-                    let _ = commands::publish_data(app, &store);
-                }
-                "quit" => app.exit(0),
-                _ => {}
+        .on_menu_event(move |app, event| match event.id().as_ref() {
+            "open" => {
+                let _ = open_main_window(app);
             }
+            "widget_toggle" => {
+                let store = app.state::<Store>();
+                if let Ok(enabled) = widget_item_for_menu.is_checked() {
+                    let result = store
+                        .set_setting("widget_enabled", if enabled { "true" } else { "false" })
+                        .and_then(|_| apply_widget_visibility(app, &store, enabled));
+                    if result.is_err() {
+                        let _ = widget_item_for_menu.set_checked(!enabled);
+                    }
+                }
+                let _ = sync_tray(app, &store);
+                let _ = commands::publish_data(app, &store);
+            }
+            "launch_toggle" => {
+                let store = app.state::<Store>();
+                if let Ok(enabled) = launch_item_for_menu.is_checked() {
+                    let result = set_autostart(app, enabled).and_then(|_| {
+                        store.set_setting(
+                            "launch_at_startup",
+                            if enabled { "true" } else { "false" },
+                        )
+                    });
+                    if result.is_err() {
+                        let _ = launch_item_for_menu.set_checked(!enabled);
+                    }
+                }
+                let _ = sync_tray(app, &store);
+                let _ = commands::publish_data(app, &store);
+            }
+            "quit" => app.exit(0),
+            _ => {}
         })
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {
@@ -361,10 +367,11 @@ fn monitor_for_point(app: &AppHandle, x: i32, y: i32) -> Option<Monitor> {
 }
 
 fn primary_monitor(app: &AppHandle) -> Option<Monitor> {
-    app.primary_monitor()
-        .ok()
-        .flatten()
-        .or_else(|| app.available_monitors().ok().and_then(|mut list| list.pop()))
+    app.primary_monitor().ok().flatten().or_else(|| {
+        app.available_monitors()
+            .ok()
+            .and_then(|mut list| list.pop())
+    })
 }
 
 fn work_area_bounds(monitor: &Monitor) -> (i32, i32, i32, i32) {
@@ -388,12 +395,7 @@ fn logical_to_physical(value: f64, scale: f64) -> u32 {
     (value * scale).round().max(1.0) as u32
 }
 
-fn clamp_to_work_area(
-    x: i32,
-    y: i32,
-    size: PhysicalSize<u32>,
-    monitor: &Monitor,
-) -> (i32, i32) {
+fn clamp_to_work_area(x: i32, y: i32, size: PhysicalSize<u32>, monitor: &Monitor) -> (i32, i32) {
     let bounds = work_area_bounds(monitor);
     let margin = logical_to_physical(SCREEN_MARGIN, monitor.scale_factor()) as i32;
     clamp_to_bounds(x, y, size.width as i32, size.height as i32, bounds, margin)

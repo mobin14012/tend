@@ -8,9 +8,7 @@ use chrono::{NaiveDate, SecondsFormat, Utc};
 use rusqlite::{params, Connection, OptionalExtension};
 use uuid::Uuid;
 
-use crate::models::{
-    AppData, Category, Priority, Settings, Task, TaskDraft, Theme,
-};
+use crate::models::{AppData, Category, Priority, Settings, Task, TaskDraft, Theme};
 
 const SCHEMA: &str = r#"
 PRAGMA journal_mode = WAL;
@@ -65,6 +63,20 @@ impl Store {
             .busy_timeout(Duration::from_secs(5))
             .map_err(db_error)?;
         connection.execute_batch(SCHEMA).map_err(db_error)?;
+        let has_due_time = connection
+            .prepare("PRAGMA table_info(tasks)")
+            .map_err(db_error)?
+            .query_map([], |row| row.get::<_, String>(1))
+            .map_err(db_error)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(db_error)?
+            .iter()
+            .any(|column| column == "due_time");
+        if !has_due_time {
+            connection
+                .execute("ALTER TABLE tasks ADD COLUMN due_time TEXT", [])
+                .map_err(db_error)?;
+        }
 
         let initialized: Option<String> = connection
             .query_row(
@@ -146,13 +158,14 @@ impl Store {
         let connection = self.lock()?;
         let category_id = normalize_category(&connection, &draft.category_id)?;
         let due_date = normalize_due_date(&draft.due_date)?;
+        let due_time = normalize_due_time(&draft.due_time, &due_date)?;
         let now = now_iso();
 
         connection
             .execute(
                 "INSERT INTO tasks
-                  (id, title, notes, completed, category_id, priority, due_date, created_at, updated_at, completed_at)
-                 VALUES (?1, ?2, ?3, 0, ?4, ?5, ?6, ?7, ?7, NULL)",
+                  (id, title, notes, completed, category_id, priority, due_date, created_at, updated_at, completed_at, due_time)
+                 VALUES (?1, ?2, ?3, 0, ?4, ?5, ?6, ?7, ?7, NULL, ?8)",
                 params![
                     Uuid::new_v4().to_string(),
                     title,
@@ -161,6 +174,7 @@ impl Store {
                     draft.priority.as_str(),
                     due_date,
                     now,
+                    due_time,
                 ],
             )
             .map_err(db_error)?;
@@ -174,6 +188,7 @@ impl Store {
         let connection = self.lock()?;
         let category_id = normalize_category(&connection, &draft.category_id)?;
         let due_date = normalize_due_date(&draft.due_date)?;
+        let due_time = normalize_due_time(&draft.due_time, &due_date)?;
         let now = now_iso();
 
         let updated = connection
@@ -183,8 +198,9 @@ impl Store {
                      notes = ?2,
                      category_id = ?3,
                      priority = ?4,
-                     due_date = ?5,
-                     updated_at = ?6
+                      due_date = ?5,
+                      due_time = ?8,
+                      updated_at = ?6
                  WHERE id = ?7",
                 params![
                     title,
@@ -194,6 +210,7 @@ impl Store {
                     due_date,
                     now,
                     id,
+                    due_time,
                 ],
             )
             .map_err(db_error)?;
@@ -312,7 +329,7 @@ fn read_tasks(connection: &Connection) -> Result<Vec<Task>, String> {
     let mut statement = connection
         .prepare(
             "SELECT id, title, notes, completed, category_id, priority, due_date,
-                    created_at, updated_at, completed_at
+                     created_at, updated_at, completed_at, due_time
              FROM tasks
              ORDER BY completed ASC,
                       CASE WHEN due_date IS NULL THEN 1 ELSE 0 END,
@@ -332,6 +349,7 @@ fn read_tasks(connection: &Connection) -> Result<Vec<Task>, String> {
                 category_id: row.get(4)?,
                 priority: Priority::from_db(&priority_text),
                 due_date: row.get(6)?,
+                due_time: row.get(10)?,
                 created_at: row.get(7)?,
                 updated_at: row.get(8)?,
                 completed_at: row.get(9)?,
@@ -366,12 +384,26 @@ fn read_categories(connection: &Connection) -> Result<Vec<Category>, String> {
 fn read_settings(connection: &Connection) -> Result<Settings, String> {
     let mut settings = Settings::default();
     settings.widget_enabled = read_bool_setting(connection, "widget_enabled", true)?;
-    settings.theme = Theme::from_db(
-        &read_setting(connection, "theme")?.unwrap_or_else(|| "system".to_string()),
-    );
+    settings.theme =
+        Theme::from_db(&read_setting(connection, "theme")?.unwrap_or_else(|| "system".to_string()));
     settings.launch_at_startup = read_bool_setting(connection, "launch_at_startup", false)?;
     settings.widget_x = read_setting(connection, "widget_x")?.and_then(|value| value.parse().ok());
     settings.widget_y = read_setting(connection, "widget_y")?.and_then(|value| value.parse().ok());
+    settings.voice_language = read_setting(connection, "voice_language")?
+        .filter(|value| matches!(value.as_str(), "auto" | "en" | "bn"))
+        .unwrap_or_else(|| "auto".into());
+    settings.voice_name = read_setting(connection, "voice_name")?.unwrap_or_default();
+    settings.speech_rate = read_setting(connection, "speech_rate")?
+        .and_then(|value| value.parse::<f32>().ok())
+        .filter(|value| (0.6..=1.5).contains(value))
+        .unwrap_or(1.0);
+    settings.speech_volume = read_setting(connection, "speech_volume")?
+        .and_then(|value| value.parse::<f32>().ok())
+        .filter(|value| (0.0..=1.0).contains(value))
+        .unwrap_or(1.0);
+    settings.daily_briefing = read_bool_setting(connection, "daily_briefing", false)?;
+    settings.briefing_time =
+        read_setting(connection, "briefing_time")?.unwrap_or_else(|| "09:00".into());
     Ok(settings)
 }
 
@@ -426,7 +458,9 @@ fn clean_color(value: &str) -> Result<String, String> {
     let color = value.trim();
     let valid = color.len() == 7
         && color.starts_with('#')
-        && color[1..].chars().all(|character| character.is_ascii_hexdigit());
+        && color[1..]
+            .chars()
+            .all(|character| character.is_ascii_hexdigit());
     if !valid {
         return Err("Use a valid six-digit list color.".to_string());
     }
@@ -471,10 +505,88 @@ fn normalize_due_date(due_date: &Option<String>) -> Result<Option<String>, Strin
     Ok(Some(due_date.to_string()))
 }
 
+fn normalize_due_time(
+    time: &Option<String>,
+    date: &Option<String>,
+) -> Result<Option<String>, String> {
+    let Some(time) = time.as_ref().filter(|value| !value.is_empty()) else {
+        return Ok(None);
+    };
+    let bytes = time.as_bytes();
+    if date.is_none()
+        || bytes.len() != 5
+        || bytes[2] != b':'
+        || !bytes
+            .iter()
+            .enumerate()
+            .all(|(index, byte)| index == 2 || byte.is_ascii_digit())
+        || time[..2].parse::<u8>().unwrap_or(24) > 23
+        || time[3..].parse::<u8>().unwrap_or(60) > 59
+    {
+        return Err("Choose a valid time with a due date.".to_string());
+    }
+    Ok(Some(time.clone()))
+}
+
 fn now_iso() -> String {
     Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true)
 }
 
 fn db_error(error: rusqlite::Error) -> String {
     format!("Local database error: {error}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn migrates_existing_tasks_and_persists_date_and_time() {
+        let path = std::env::temp_dir().join(format!("tend-voice-test-{}.sqlite3", Uuid::new_v4()));
+        {
+            let connection = Connection::open(&path).unwrap();
+            connection.execute_batch("CREATE TABLE tasks (id TEXT PRIMARY KEY, title TEXT, notes TEXT, completed INTEGER, category_id TEXT, priority TEXT, due_date TEXT, created_at TEXT, updated_at TEXT, completed_at TEXT); INSERT INTO tasks VALUES ('old', 'Existing task', '', 0, NULL, 'none', '2026-01-01', '2026-01-01', '2026-01-01', NULL);").unwrap();
+        }
+        let store = Store::open(&path).unwrap();
+        assert_eq!(store.snapshot().unwrap().tasks[0].due_time, None);
+        store
+            .create_task(TaskDraft {
+                title: "Voice task".into(),
+                notes: String::new(),
+                category_id: None,
+                priority: Priority::None,
+                due_date: Some("2025-12-31".into()),
+                due_time: Some("16:00".into()),
+            })
+            .unwrap();
+        assert_eq!(
+            store
+                .snapshot()
+                .unwrap()
+                .tasks
+                .iter()
+                .find(|task| task.title == "Voice task")
+                .unwrap()
+                .due_time
+                .as_deref(),
+            Some("16:00")
+        );
+        drop(store);
+        let reopened = Store::open(&path).unwrap();
+        assert_eq!(reopened.snapshot().unwrap().tasks.len(), 2);
+        assert_eq!(
+            reopened
+                .snapshot()
+                .unwrap()
+                .tasks
+                .iter()
+                .find(|task| task.title == "Voice task")
+                .unwrap()
+                .due_date
+                .as_deref(),
+            Some("2025-12-31")
+        );
+        drop(reopened);
+        let _ = std::fs::remove_file(&path);
+    }
 }

@@ -77,6 +77,7 @@ pub struct Task {
     pub category_id: Option<String>,
     pub priority: Priority,
     pub due_date: Option<String>,
+    pub due_time: Option<String>,
     pub created_at: String,
     pub updated_at: String,
     pub completed_at: Option<String>,
@@ -99,6 +100,12 @@ pub struct Settings {
     pub launch_at_startup: bool,
     pub widget_x: Option<i32>,
     pub widget_y: Option<i32>,
+    pub voice_language: String,
+    pub voice_name: String,
+    pub speech_rate: f32,
+    pub speech_volume: f32,
+    pub daily_briefing: bool,
+    pub briefing_time: String,
 }
 
 impl Default for Settings {
@@ -109,6 +116,12 @@ impl Default for Settings {
             launch_at_startup: false,
             widget_x: None,
             widget_y: None,
+            voice_language: "auto".into(),
+            voice_name: String::new(),
+            speech_rate: 1.0,
+            speech_volume: 1.0,
+            daily_briefing: false,
+            briefing_time: "09:00".into(),
         }
     }
 }
@@ -133,6 +146,8 @@ pub struct TaskDraft {
     pub priority: Priority,
     #[serde(default)]
     pub due_date: Option<String>,
+    #[serde(default)]
+    pub due_time: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -144,4 +159,10 @@ pub struct SettingsPatch {
     pub theme: Option<Theme>,
     #[serde(default)]
     pub launch_at_startup: Option<bool>,
+    pub voice_language: Option<String>,
+    pub voice_name: Option<String>,
+    pub speech_rate: Option<f32>,
+    pub speech_volume: Option<f32>,
+    pub daily_briefing: Option<bool>,
+    pub briefing_time: Option<String>,
 }

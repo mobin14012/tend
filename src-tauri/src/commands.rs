@@ -3,7 +3,7 @@ use tauri::{AppHandle, Emitter, State};
 use crate::{
     database::Store,
     models::{AppData, SettingsPatch, TaskDraft},
-    system,
+    system, transcription,
 };
 
 pub fn publish_data(app: &AppHandle, store: &Store) -> Result<AppData, String> {
@@ -15,6 +15,20 @@ pub fn publish_data(app: &AppHandle, store: &Store) -> Result<AppData, String> {
 #[tauri::command]
 pub fn get_app_data(store: State<'_, Store>) -> Result<AppData, String> {
     store.snapshot()
+}
+
+#[tauri::command]
+pub async fn transcribe_audio(
+    audio: Vec<u8>,
+    language: Option<String>,
+    prompt: Option<String>,
+) -> Result<String, String> {
+    transcription::transcribe(audio, language, prompt).await
+}
+
+#[tauri::command]
+pub fn voice_provider_status() -> Result<(), String> {
+    transcription::check_configuration()
 }
 
 #[tauri::command]
@@ -50,11 +64,7 @@ pub fn set_task_completed(
 }
 
 #[tauri::command]
-pub fn delete_task(
-    app: AppHandle,
-    store: State<'_, Store>,
-    id: String,
-) -> Result<AppData, String> {
+pub fn delete_task(app: AppHandle, store: State<'_, Store>, id: String) -> Result<AppData, String> {
     store.delete_task(&id)?;
     publish_data(&app, &store)
 }
@@ -98,6 +108,45 @@ pub fn update_settings(
     store: State<'_, Store>,
     patch: SettingsPatch,
 ) -> Result<AppData, String> {
+    if let Some(language) = patch.voice_language {
+        if !matches!(language.as_str(), "auto" | "en" | "bn") {
+            return Err("Choose a supported recognition language.".into());
+        }
+        store.set_setting("voice_language", &language)?;
+    }
+    if let Some(name) = patch.voice_name {
+        if name.len() > 200 {
+            return Err("Voice name is too long.".into());
+        }
+        store.set_setting("voice_name", &name)?;
+    }
+    if let Some(rate) = patch.speech_rate {
+        if !rate.is_finite() || !(0.6..=1.5).contains(&rate) {
+            return Err("Speech rate must be between 0.6 and 1.5.".into());
+        }
+        store.set_setting("speech_rate", &rate.to_string())?;
+    }
+    if let Some(volume) = patch.speech_volume {
+        if !volume.is_finite() || !(0.0..=1.0).contains(&volume) {
+            return Err("Speech volume must be between 0 and 1.".into());
+        }
+        store.set_setting("speech_volume", &volume.to_string())?;
+    }
+    if let Some(enabled) = patch.daily_briefing {
+        store.set_setting("daily_briefing", if enabled { "true" } else { "false" })?;
+    }
+    if let Some(time) = patch.briefing_time {
+        let parts: Vec<_> = time.split(':').collect();
+        if parts.len() != 2
+            || parts[0].len() != 2
+            || parts[1].len() != 2
+            || parts[0].parse::<u8>().unwrap_or(24) > 23
+            || parts[1].parse::<u8>().unwrap_or(60) > 59
+        {
+            return Err("Choose a valid briefing time.".into());
+        }
+        store.set_setting("briefing_time", &time)?;
+    }
     if let Some(theme) = patch.theme {
         store.set_setting("theme", theme.as_str())?;
     }

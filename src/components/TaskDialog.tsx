@@ -46,6 +46,7 @@ export function TaskDialog({
   )
   const [priority, setPriority] = useState<Priority>(task?.priority ?? 'none')
   const [dueDate, setDueDate] = useState(task?.dueDate ?? defaultDueDate ?? '')
+  const [dueTime, setDueTime] = useState(task?.dueTime ?? '')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -80,6 +81,7 @@ export function TaskDialog({
       categoryId: categoryId || null,
       priority,
       dueDate: dueDate || null,
+      dueTime: dueDate ? dueTime || null : null,
     }
     setBusy(true)
     setError('')
@@ -236,6 +238,12 @@ export function TaskDialog({
               </button>
             ) : null}
           </div>
+          <label className="field">
+            <span className="field-label">Time (optional)</span>
+            <input type="time" className="field-control date-control" value={dueTime}
+              disabled={!dueDate} onChange={(event) => setDueTime(event.target.value)}
+              aria-label="Due time" />
+          </label>
 
           <fieldset className="priority-field">
             <legend className="field-label">

@@ -11,6 +11,9 @@ import type {
 
 export const api = {
   getAppData: () => invoke<AppData>('get_app_data'),
+  transcribeAudio: (audio: Uint8Array, language: 'auto' | 'en' | 'bn') =>
+    invoke<string>('transcribe_audio', { audio: Array.from(audio), language: language === 'auto' ? null : language, prompt: null }),
+  voiceProviderStatus: () => invoke<void>('voice_provider_status'),
 
   createTask: (draft: TaskDraft) => invoke<AppData>('create_task', { draft }),
 
@@ -48,6 +51,7 @@ export interface NewTaskOptions {
   priority?: Priority
   categoryId?: string | null
   dueDate?: string | null
+  dueTime?: string | null
   notes?: string
 }
 
@@ -58,6 +62,7 @@ export function emptyDraft(options: NewTaskOptions): TaskDraft {
     categoryId: options.categoryId ?? null,
     priority: options.priority ?? 'none',
     dueDate: options.dueDate ?? null,
+    dueTime: options.dueTime ?? null,
   }
 }
 
@@ -68,6 +73,7 @@ export function draftFromTask(task: Task): TaskDraft {
     categoryId: task.categoryId,
     priority: task.priority,
     dueDate: task.dueDate,
+    dueTime: task.dueTime,
   }
 }
 

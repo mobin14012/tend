@@ -85,7 +85,7 @@ export function TaskRow({
           {task.dueDate ? (
             <span className={`meta-chip meta-date ${overdue ? 'is-overdue' : ''}`}>
               <CalendarDays size={11} />
-              {formatDueDate(task.dueDate)}
+              {formatDueDate(task.dueDate)}{task.dueTime ? ` · ${task.dueTime}` : ''}
             </span>
           ) : null}
 

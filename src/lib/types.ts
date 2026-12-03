@@ -9,6 +9,7 @@ export interface Task {
   categoryId: string | null
   priority: Priority
   dueDate: string | null
+  dueTime: string | null
   createdAt: string
   updatedAt: string
   completedAt: string | null
@@ -27,6 +28,12 @@ export interface Settings {
   launchAtStartup: boolean
   widgetX: number | null
   widgetY: number | null
+  voiceLanguage: 'auto' | 'en' | 'bn'
+  voiceName: string
+  speechRate: number
+  speechVolume: number
+  dailyBriefing: boolean
+  briefingTime: string
 }
 
 export interface AppData {
@@ -41,10 +48,17 @@ export interface TaskDraft {
   categoryId: string | null
   priority: Priority
   dueDate: string | null
+  dueTime?: string | null
 }
 
 export interface SettingsPatch {
   widgetEnabled?: boolean
   theme?: Theme
   launchAtStartup?: boolean
+  voiceLanguage?: 'auto' | 'en' | 'bn'
+  voiceName?: string
+  speechRate?: number
+  speechVolume?: number
+  dailyBriefing?: boolean
+  briefingTime?: string
 }
