@@ -1,6 +1,6 @@
 [package]
 name = "tend"
-version = "1.1.0"
+version = "1.1.4"
 description = "A tiny, always-on-top desktop to-do widget and calm task manager."
 authors = ["Tend"]
 edition = "2021"
@@ -23,6 +23,8 @@ rusqlite = { version = "0.32", features = ["bundled"] }
 chrono = { version = "0.4", features = ["serde"] }
 uuid = { version = "1", features = ["v4"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "rustls-tls"] }
+keyring = { version = "3", default-features = false, features = ["windows-native"] }
+zeroize = { version = "1", features = ["serde"] }
 
 [profile.release]
 panic = "abort"

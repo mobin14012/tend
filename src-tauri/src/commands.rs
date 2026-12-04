@@ -19,16 +19,57 @@ pub fn get_app_data(store: State<'_, Store>) -> Result<AppData, String> {
 
 #[tauri::command]
 pub async fn transcribe_audio(
+    store: State<'_, Store>,
     audio: Vec<u8>,
     language: Option<String>,
     prompt: Option<String>,
 ) -> Result<String, String> {
-    transcription::transcribe(audio, language, prompt).await
+    if std::env::var_os("SPEECH_TO_TEXT_URL").is_none()
+        && store.voice_source()?.as_deref() != Some("saved")
+    {
+        transcription::transcribe_codex(audio).await
+    } else {
+        let provider = transcription::Provider::resolve(&store)?;
+        transcription::transcribe(provider, audio, language, prompt).await
+    }
 }
 
 #[tauri::command]
-pub fn voice_provider_status() -> Result<(), String> {
-    transcription::check_configuration()
+pub async fn voice_provider_status(
+    store: State<'_, Store>,
+) -> Result<transcription::ProviderStatus, String> {
+    Ok(transcription::status(&store).await)
+}
+
+#[tauri::command]
+pub async fn save_voice_provider(
+    store: State<'_, Store>,
+    url: String,
+    model: String,
+    api_key: Option<String>,
+    remove_key: bool,
+) -> Result<transcription::ProviderStatus, String> {
+    transcription::save_provider(&store, &url, &model, api_key.as_deref(), remove_key).await
+}
+
+#[tauri::command]
+pub async fn remove_voice_provider(
+    store: State<'_, Store>,
+) -> Result<transcription::ProviderStatus, String> {
+    transcription::remove_provider(&store).await
+}
+
+#[tauri::command]
+pub async fn select_codex_voice(
+    store: State<'_, Store>,
+) -> Result<transcription::ProviderStatus, String> {
+    store.set_voice_source("codex")?;
+    Ok(transcription::status(&store).await)
+}
+
+#[tauri::command]
+pub fn start_codex_login() -> Result<(), String> {
+    crate::codex_voice::sign_in()
 }
 
 #[tauri::command]
@@ -134,6 +175,9 @@ pub fn update_settings(
     }
     if let Some(enabled) = patch.daily_briefing {
         store.set_setting("daily_briefing", if enabled { "true" } else { "false" })?;
+    }
+    if let Some(enabled) = patch.briefing_on_open {
+        store.set_setting("briefing_on_open", if enabled { "true" } else { "false" })?;
     }
     if let Some(time) = patch.briefing_time {
         let parts: Vec<_> = time.split(':').collect();

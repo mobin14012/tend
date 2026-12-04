@@ -21,6 +21,7 @@ interface SettingsDialogProps {
   focusLists?: boolean
   onClose: () => void
   onSaved: (data: AppData) => void
+  onOpenVoice: () => void
 }
 
 const palette = ['#5EE6A8', '#7EB6FF', '#F3BF75', '#CBA6FF', '#FF9C8A', '#78D9D1']
@@ -36,6 +37,7 @@ export function SettingsDialog({
   focusLists = false,
   onClose,
   onSaved,
+  onOpenVoice,
 }: SettingsDialogProps) {
   const [busySetting, setBusySetting] = useState<string | null>(null)
   const [error, setError] = useState('')
@@ -348,6 +350,10 @@ export function SettingsDialog({
               <p>Commands use your microphone and your configured speech provider. Recordings are never saved.</p>
             </div>
             <div className="setting-rows voice-settings">
+              <div className="setting-row">
+                <span className="setting-row-copy"><span>Speech recognition provider</span><small>Add an endpoint, model, and optional API key inside Tend.</small></span>
+                <button type="button" className="button-secondary" onClick={onOpenVoice}>Set up voice</button>
+              </div>
               <label className="setting-row"><span className="setting-row-copy"><span>Recognition language</span><small>Auto Detect supports mixed speech when your provider does.</small></span>
                 <select className="field-control" value={data.settings.voiceLanguage} disabled={busySetting !== null}
                   onChange={(event) => void updateSetting('language', { voiceLanguage: event.target.value as 'auto' | 'en' | 'bn' })}>
@@ -369,6 +375,10 @@ export function SettingsDialog({
                 <input type="range" min="0" max="1" step="0.1" value={data.settings.speechVolume} disabled={busySetting !== null}
                   onChange={(event) => void updateSetting('volume', { speechVolume: Number(event.target.value) })} />
               </label>
+              <div className="setting-row"><span className="setting-row-copy"><span>Read tasks when Tend opens</span><small>Once per day, when the main window first becomes active. Never during quiet tray startup. Takes effect next launch.</small></span>
+                <Toggle checked={data.settings.briefingOnOpen} label="Read today's tasks when Tend opens" disabled={busySetting !== null}
+                  onChange={(briefingOnOpen) => void updateSetting('briefing-on-open', { briefingOnOpen })} />
+              </div>
               <div className="setting-row"><span className="setting-row-copy"><span>Daily spoken briefing</span><small>Opt in to speak once a day while the main window is open and active.</small></span>
                 <Toggle checked={data.settings.dailyBriefing} label="Enable daily spoken briefing" disabled={busySetting !== null}
                   onChange={(dailyBriefing) => void updateSetting('briefing', { dailyBriefing })} />

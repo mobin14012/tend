@@ -1,3 +1,4 @@
+mod codex_voice;
 mod commands;
 mod database;
 mod models;
@@ -86,6 +87,10 @@ pub fn run() {
             commands::get_app_data,
             commands::transcribe_audio,
             commands::voice_provider_status,
+            commands::save_voice_provider,
+            commands::remove_voice_provider,
+            commands::select_codex_voice,
+            commands::start_codex_login,
             commands::create_task,
             commands::update_task,
             commands::set_task_completed,

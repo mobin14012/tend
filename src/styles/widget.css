@@ -630,6 +630,54 @@ html[data-window='widget'] {
   background: color-mix(in srgb, var(--accent) 7%, transparent);
 }
 
+.widget-voice-error {
+  position: absolute;
+  right: 12px;
+  bottom: 53px;
+  left: 12px;
+  z-index: 3;
+  padding: 9px 12px;
+  color: var(--coral);
+  border: 1px solid var(--widget-border);
+  border-radius: 9px;
+  background: var(--widget-bg);
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+html[data-window='widget'] .modal-backdrop {
+  padding: 10px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+html[data-window='widget'] .dialog.voice-dialog {
+  width: calc(100vw - 20px);
+  max-height: calc(100vh - 20px);
+  border-radius: 16px;
+}
+
+html[data-window='widget'] .voice-dialog .dialog-head {
+  padding: 16px 16px 10px;
+}
+
+html[data-window='widget'] .voice-dialog .dialog-head h2 {
+  font-size: 21px;
+}
+
+html[data-window='widget'] .voice-dialog .dialog-body {
+  padding: 0 16px 16px;
+  gap: 10px;
+}
+
+html[data-window='widget'] .voice-setup {
+  padding: 11px;
+}
+
+html[data-window='widget'] .voice-hint {
+  font-size: 10px;
+}
+
 @keyframes widgetPanelIn {
   from {
     opacity: 0;

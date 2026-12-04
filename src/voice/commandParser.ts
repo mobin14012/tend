@@ -97,12 +97,16 @@ export function parseVoiceCommand(transcript: string, now = new Date()): VoiceCo
   if (deletion) return { intent: 'delete_task', taskReference: cleanTitle(deletion[1]), confidence: 0.9, requiresConfirmation: true }
   const search = text.match(/^(?:find|search for|look for)\s+(.+)$/i)
   if (search) return { intent: 'search_tasks', taskReference: cleanTitle(search[1]), confidence: 0.9, requiresConfirmation: false }
-  const add = text.match(/^(?:add|create|remind me to)\s+(.+)$/i)
+  // Dictation often produces a request rather than an explicit "add" command.
+  // Require a clear action verb so "I need help today" is not mistaken for a task.
+  const need = text.match(/^i\s+(?:need|have|want)\s+(?:to\s+)?(?=(?:buy|get|pick up|purchase|call|email|send|submit|finish|complete|do|make|prepare|pay|book|schedule|clean|wash|visit|meet|take|bring|return|write|read|study|work on)\b)(.+)$/i)
+  const add = text.match(/^(?:add|create|remind me to)\s+(.+)$/i) ?? need
   if (!add) return uncertain('I could not understand that command. Try “Add buy milk to today”.')
   const withoutTime = add[1].replace(/\s+(?:at\s+)?\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?$/i, '')
   const trailingDate = new RegExp(`(?:\\s+(?:to|for|on)\\s+)?${calendarWords.source}(?:\\s+list)?\\s*$`, 'i')
   const title = cleanTitle(withoutTime.replace(trailingDate, '').replace(/\s+(?:আজকে|আজ|গতকাল|আগামীকাল)\s*$/, ''))
-  if (!title || /^(this|that|it|something|a task|the task)$/i.test(title)) {
+  if (!title || /^(this|that|it|something|a task|the task)$/i.test(title)
+    || (need && /^(?:buy|get|pick up|purchase|call|email|send|submit|finish|complete|do|make|prepare|pay|book|schedule|clean|wash|visit|meet|take|bring|return|write|read|study|work on)(?:\s+(?:this|that|it|something|a task|the task))?$/i.test(title))) {
     return uncertain(date?.targetDatePhrase === 'today' ? "What task should I add to today's list?" : 'What task should I add?')
   }
   if (title.length > 240) return uncertain('Please shorten the task title to 240 characters.')

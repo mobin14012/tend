@@ -105,6 +105,7 @@ pub struct Settings {
     pub speech_rate: f32,
     pub speech_volume: f32,
     pub daily_briefing: bool,
+    pub briefing_on_open: bool,
     pub briefing_time: String,
 }
 
@@ -121,6 +122,7 @@ impl Default for Settings {
             speech_rate: 1.0,
             speech_volume: 1.0,
             daily_briefing: false,
+            briefing_on_open: false,
             briefing_time: "09:00".into(),
         }
     }
@@ -164,5 +166,6 @@ pub struct SettingsPatch {
     pub speech_rate: Option<f32>,
     pub speech_volume: Option<f32>,
     pub daily_briefing: Option<bool>,
+    pub briefing_on_open: Option<bool>,
     pub briefing_time: Option<String>,
 }

@@ -9,11 +9,26 @@ import type {
   TaskDraft,
 } from './types'
 
+export interface VoiceProviderStatus {
+  configured: boolean
+  source: 'environment' | 'saved' | 'codex' | null
+  url: string | null
+  model: string | null
+  hasKey: boolean
+  error: string | null
+  account: string | null
+}
+
 export const api = {
   getAppData: () => invoke<AppData>('get_app_data'),
   transcribeAudio: (audio: Uint8Array, language: 'auto' | 'en' | 'bn') =>
     invoke<string>('transcribe_audio', { audio: Array.from(audio), language: language === 'auto' ? null : language, prompt: null }),
-  voiceProviderStatus: () => invoke<void>('voice_provider_status'),
+  voiceProviderStatus: () => invoke<VoiceProviderStatus>('voice_provider_status'),
+  saveVoiceProvider: (url: string, model: string, apiKey: string | null, removeKey = false) =>
+    invoke<VoiceProviderStatus>('save_voice_provider', { url, model, apiKey, removeKey }),
+  removeVoiceProvider: () => invoke<VoiceProviderStatus>('remove_voice_provider'),
+  selectCodexVoice: () => invoke<VoiceProviderStatus>('select_codex_voice'),
+  startCodexLogin: () => invoke<void>('start_codex_login'),
 
   createTask: (draft: TaskDraft) => invoke<AppData>('create_task', { draft }),
 

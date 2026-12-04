@@ -12,7 +12,10 @@ import {
   Check,
   ChevronDown,
   LoaderCircle,
+  Mic,
   Plus,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react'
 import { useAppData } from './hooks/useAppData'
@@ -31,6 +34,10 @@ import { sortOpenTasks } from './lib/tasks'
 import type { Task } from './lib/types'
 import { ProgressRing } from './components/ProgressRing'
 import { TendMark } from './components/TendMark'
+import { VoiceDialog } from './components/VoiceDialog'
+import { briefing } from './voice/speech'
+import { useSpeech } from './voice/useSpeech'
+import { todayKey } from './lib/dates'
 
 export function Widget() {
   const { data, error, setData } = useAppData()
@@ -43,8 +50,12 @@ export function Widget() {
   const [quickError, setQuickError] = useState('')
   const [completing, setCompleting] = useState<Set<string>>(new Set())
   const [showError, setShowError] = useState(false)
+  const [voiceOpen, setVoiceOpen] = useState(false)
+  const [voiceMessage, setVoiceMessage] = useState('')
+  const { status: speechStatus, speak, stop: stopSpeech } = useSpeech()
 
   const expandedRef = useRef(false)
+  const voiceOpenRef = useRef(false)
   const collapsingRef = useRef(false)
   const collapseTimer = useRef<number | null>(null)
   const quickInputRef = useRef<HTMLInputElement>(null)
@@ -64,6 +75,17 @@ export function Widget() {
     setExpanded(value)
   }
 
+  const closeVoice = useCallback(() => {
+    voiceOpenRef.current = false
+    setVoiceOpen(false)
+  }, [])
+
+  const openVoice = useCallback(() => {
+    setVoiceMessage('')
+    voiceOpenRef.current = true
+    setVoiceOpen(true)
+  }, [])
+
   const finishCollapse = useCallback(async () => {
     try {
       await api.collapseWidget()
@@ -74,8 +96,11 @@ export function Widget() {
     setExpandedState(false)
     setLeaving(false)
     setQuickOpen(false)
+    closeVoice()
+    setVoiceMessage('')
+    stopSpeech()
     collapsingRef.current = false
-  }, [])
+  }, [closeVoice, stopSpeech])
 
   const collapse = useCallback(
     (immediate = false) => {
@@ -111,7 +136,7 @@ export function Widget() {
     let unlistenReset: (() => void) | undefined
 
     listenForCollapseRequest(() => {
-      collapse()
+      if (!voiceOpenRef.current) collapse()
     })
       .then((dispose) => {
         if (active) unlistenCollapse = dispose
@@ -126,6 +151,9 @@ export function Widget() {
       setLeaving(false)
       setQuickOpen(false)
       setQuickTitle('')
+      closeVoice()
+      setVoiceMessage('')
+      stopSpeech()
       setCompleting(new Set())
     })
       .then((dispose) => {
@@ -140,11 +168,11 @@ export function Widget() {
       unlistenReset?.()
       if (collapseTimer.current) window.clearTimeout(collapseTimer.current)
     }
-  }, [collapse])
+  }, [collapse, closeVoice, stopSpeech])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && expandedRef.current) {
+      if (event.key === 'Escape' && expandedRef.current && !voiceOpenRef.current) {
         event.preventDefault()
         collapse()
       }
@@ -277,6 +305,18 @@ export function Widget() {
     }, 100)
   }
 
+  const readToday = async () => {
+    try {
+      const latest = await api.getAppData()
+      setData(latest)
+      const summary = briefing(latest.tasks, todayKey(), 'today')
+      setVoiceMessage('')
+      if (!speak(summary, latest.settings)) setVoiceMessage('Speech playback is unavailable.')
+    } catch (cause) {
+      setVoiceMessage(cause instanceof Error ? cause.message : String(cause))
+    }
+  }
+
   const tasks = data ? sortOpenTasks(data.tasks.filter((task) => !task.completed)) : []
   const done = data ? data.tasks.filter((task) => task.completed).length : 0
   const total = data?.tasks.length ?? 0
@@ -332,6 +372,10 @@ export function Widget() {
           <div className="widget-head-top">
             <span className="widget-date">{formatUppercaseDate()}</span>
             <div className="widget-head-actions">
+              <button type="button" className={`widget-icon-button ${voiceOpen ? 'is-active' : ''}`}
+                aria-label="Speak a task" title="Speak a task" onClick={openVoice}>
+                <Mic size={15} />
+              </button>
               <button
                 type="button"
                 className={`widget-icon-button ${quickOpen ? 'is-active' : ''}`}
@@ -424,6 +468,10 @@ export function Widget() {
                 <Plus size={13} />
                 Add a task
               </button>
+              <button type="button" onClick={openVoice}>
+                <Mic size={13} />
+                Speak a task
+              </button>
             </div>
           ) : (
             tasks.map((task) => {
@@ -462,6 +510,15 @@ export function Widget() {
           <span className="widget-count">
             {total === 0 ? 'Nothing scheduled' : `${done} of ${total} tasks done`}
           </span>
+          {speechStatus !== 'idle' ? (
+            <button type="button" className="widget-open-button" aria-label="Stop speech" onClick={stopSpeech}>
+              <VolumeX size={12} /> Stop
+            </button>
+          ) : (
+            <button type="button" className="widget-open-button" aria-label="Read today's tasks" onClick={() => void readToday()}>
+              <Volume2 size={12} /> Read
+            </button>
+          )}
           <button
             type="button"
             className="widget-open-button"
@@ -471,7 +528,11 @@ export function Widget() {
             <ArrowUpRight size={13} />
           </button>
         </footer>
+        {voiceMessage ? <p className="widget-voice-error" role="alert">{voiceMessage}</p> : null}
       </section>
+      {voiceOpen && data ? <VoiceDialog data={data} onSaved={setData}
+        onClose={closeVoice} onSpeak={(text) => { speak(text, data.settings) }}
+        onViewDate={() => {}} /> : null}
     </div>
   )
 }

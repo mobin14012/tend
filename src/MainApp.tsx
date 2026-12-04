@@ -24,6 +24,7 @@ import { TendMark } from './components/TendMark'
 import { WindowControls } from './components/WindowControls'
 import { VoiceDialog } from './components/VoiceDialog'
 import { briefing } from './voice/speech'
+import { shouldReadBriefingOnOpen } from './voice/briefingOnOpen'
 import { useSpeech } from './voice/useSpeech'
 
 type DialogState =
@@ -45,6 +46,8 @@ export function MainApp() {
   const [notice, setNotice] = useState<string | null>(null)
   const noticeTimer = useRef<number | null>(null)
   const briefingPending = useRef(false)
+  const openingBriefingEnabled = useRef<boolean | null>(null)
+  const openingBriefingAttempted = useRef(false)
 
   const notify = useCallback((message: string | null) => {
     setNotice(message)
@@ -70,14 +73,21 @@ export function MainApp() {
   }, [data, view])
 
   const readToday = async () => {
+    if (briefingPending.current) return
+    briefingPending.current = true
     try {
       const latest = await api.getAppData()
       setData(latest)
       const text = briefing(latest.tasks, todayKey(), 'today')
       if (!speak(text, latest.settings)) notify('Speech playback is unavailable.')
-      else notify(text)
+      else {
+        window.localStorage.setItem('tend:briefing-last-date', todayKey())
+        notify(text)
+      }
     } catch (cause) {
       notify(cause instanceof Error ? cause.message : String(cause))
+    } finally {
+      briefingPending.current = false
     }
   }
 
@@ -100,6 +110,60 @@ export function MainApp() {
     check()
     return () => window.clearInterval(timer)
   }, [data?.settings.dailyBriefing, data?.settings.briefingTime, speak, notify])
+
+  useEffect(() => {
+    if (!data) return
+    if (openingBriefingEnabled.current === null) {
+      openingBriefingEnabled.current = data.settings.briefingOnOpen
+    } else if (!data.settings.briefingOnOpen) {
+      openingBriefingAttempted.current = true
+    }
+    if (!openingBriefingEnabled.current || !data.settings.briefingOnOpen) return
+
+    let active = true
+    const check = () => {
+      const today = todayKey()
+      if (!shouldReadBriefingOnOpen({
+        enabled: data.settings.briefingOnOpen,
+        visible: document.visibilityState === 'visible',
+        focused: document.hasFocus(),
+        pending: briefingPending.current,
+        attempted: openingBriefingAttempted.current,
+        lastReadDate: window.localStorage.getItem('tend:briefing-last-date'),
+        today,
+      })) return
+
+      openingBriefingAttempted.current = true
+      briefingPending.current = true
+      void api.getAppData().then((latest) => {
+        if (!active) return
+        if (document.visibilityState !== 'visible' || !document.hasFocus()
+          || !latest.settings.briefingOnOpen) {
+          openingBriefingAttempted.current = false
+          return
+        }
+        setData(latest)
+        const date = todayKey()
+        const text = briefing(latest.tasks, date, 'today')
+        if (speak(text, latest.settings)) {
+          window.localStorage.setItem('tend:briefing-last-date', date)
+          notify(text)
+        } else notify('Speech playback is unavailable.')
+      }).catch((cause: unknown) => {
+        if (active) notify(cause instanceof Error ? cause.message : String(cause))
+      }).finally(() => { briefingPending.current = false })
+    }
+    const timer = window.setInterval(check, 2_000)
+    window.addEventListener('focus', check)
+    document.addEventListener('visibilitychange', check)
+    check()
+    return () => {
+      active = false
+      window.clearInterval(timer)
+      window.removeEventListener('focus', check)
+      document.removeEventListener('visibilitychange', check)
+    }
+  }, [data, speak, notify, setData])
 
   const selectedCategory =
     view.startsWith('category:')
@@ -419,6 +483,7 @@ export function MainApp() {
           focusLists={settingsFocusLists}
           onClose={() => setSettingsOpen(false)}
           onSaved={setData}
+          onOpenVoice={() => { setSettingsOpen(false); setVoiceOpen(true) }}
         />
       ) : null}
       {voiceOpen ? <VoiceDialog data={data} onSaved={setData} onClose={() => setVoiceOpen(false)}

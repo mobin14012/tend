@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { execFileSync } from 'node:child_process'
 import { parseVoiceCommand } from '../src/voice/commandParser.ts'
 import { addDaysToKey, fromDateKey, isValidDateKey, toDateKey } from '../src/lib/dates.ts'
+import { shouldReadBriefingOnOpen } from '../src/voice/briefingOnOpen.ts'
 
 const now = new Date(2026, 0, 1, 0, 5)
 const parse = (text) => parseVoiceCommand(text, now)
@@ -39,6 +40,13 @@ test('add commands resolve precise dates, times, and titles', () => {
   assert.equal(parse('আজকে দুধ কিনতে যোগ করো').taskTitle, 'দুধ কিনতে')
   assert.equal(parse('Remind me to call রহিম tomorrow').taskTitle, 'call রহিম')
   assert.equal(parse('Add voice today check to today').taskTitle, 'voice today check')
+  assert.deepEqual(
+    [parse('I need buy vegetable today.').intent, parse('I need buy vegetable today.').taskTitle, parse('I need buy vegetable today.').targetDate],
+    ['add_task', 'buy vegetable', '2026-01-01'],
+  )
+  assert.equal(parse('I need to buy vegetables tomorrow').targetDate, '2026-01-02')
+  assert.equal(parse('I have to call Rahim yesterday').targetDate, '2025-12-31')
+  assert.equal(parse('I want to submit the assignment on 2026-02-20').taskTitle, 'submit the assignment')
 })
 
 test('read, complete, move, delete, and search intents', () => {
@@ -54,8 +62,21 @@ test('read, complete, move, delete, and search intents', () => {
 })
 
 test('uncertain inputs never create an invented task', () => {
-  for (const phrase of ['Add this to today', 'Add a task to yesterday', 'Add milk next Friday', 'Add milk on 2026-02-30', 'Add a meeting at 4 PM', '']) {
+  for (const phrase of ['Add this to today', 'Add a task to yesterday', 'Add milk next Friday', 'Add milk on 2026-02-30', 'Add a meeting at 4 PM', '', 'I need help today', 'I need to buy this today', 'I need to buy today', 'I need to buy milk next Friday']) {
     assert.notEqual(parse(phrase).intent, 'add_task', phrase)
   }
   assert.equal(parse('Add milk').requiresConfirmation, true)
+})
+
+test('opening briefing waits for an active window and speaks at most once per day', () => {
+  const ready = {
+    enabled: true, visible: true, focused: true, pending: false,
+    attempted: false, lastReadDate: null, today: '2026-01-01',
+  }
+  assert.equal(shouldReadBriefingOnOpen(ready), true)
+  for (const change of [
+    { enabled: false }, { visible: false }, { focused: false },
+    { pending: true }, { attempted: true }, { lastReadDate: '2026-01-01' },
+  ]) assert.equal(shouldReadBriefingOnOpen({ ...ready, ...change }), false)
+  assert.equal(shouldReadBriefingOnOpen({ ...ready, lastReadDate: '2025-12-31' }), true)
 })

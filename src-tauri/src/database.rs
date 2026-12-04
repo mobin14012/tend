@@ -152,6 +152,65 @@ impl Store {
         read_settings(&connection)
     }
 
+    pub fn voice_provider(&self) -> Result<Option<(String, String)>, String> {
+        let connection = self.lock()?;
+        Ok(read_setting(&connection, "speech_to_text_url")?
+            .zip(read_setting(&connection, "speech_to_text_model")?))
+    }
+
+    pub fn voice_source(&self) -> Result<Option<String>, String> {
+        let connection = self.lock()?;
+        read_setting(&connection, "speech_to_text_source")
+    }
+
+    pub fn set_voice_source(&self, source: &str) -> Result<(), String> {
+        if !matches!(source, "codex" | "saved") {
+            return Err("Choose ChatGPT or a custom voice provider.".into());
+        }
+        let connection = self.lock()?;
+        connection
+            .execute(
+                "INSERT INTO settings (key, value) VALUES ('speech_to_text_source', ?1)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                [source],
+            )
+            .map_err(db_error)?;
+        Ok(())
+    }
+
+    pub fn set_voice_provider(&self, url: &str, model: &str) -> Result<(), String> {
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction().map_err(db_error)?;
+        for (key, value) in [("speech_to_text_url", url), ("speech_to_text_model", model)] {
+            transaction
+                .execute(
+                    "INSERT INTO settings (key, value) VALUES (?1, ?2)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    params![key, value],
+                )
+                .map_err(db_error)?;
+        }
+        transaction
+            .execute(
+                "INSERT INTO settings (key, value) VALUES ('speech_to_text_source', 'saved')
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                [],
+            )
+            .map_err(db_error)?;
+        transaction.commit().map_err(db_error)
+    }
+
+    pub fn clear_voice_provider(&self) -> Result<(), String> {
+        let connection = self.lock()?;
+        connection
+            .execute(
+                "DELETE FROM settings WHERE key IN ('speech_to_text_url', 'speech_to_text_model')",
+                [],
+            )
+            .map_err(db_error)?;
+        Ok(())
+    }
+
     pub fn create_task(&self, draft: TaskDraft) -> Result<(), String> {
         let title = clean_title(&draft.title)?;
         let notes = clean_notes(&draft.notes)?;
@@ -402,6 +461,7 @@ fn read_settings(connection: &Connection) -> Result<Settings, String> {
         .filter(|value| (0.0..=1.0).contains(value))
         .unwrap_or(1.0);
     settings.daily_briefing = read_bool_setting(connection, "daily_briefing", false)?;
+    settings.briefing_on_open = read_bool_setting(connection, "briefing_on_open", false)?;
     settings.briefing_time =
         read_setting(connection, "briefing_time")?.unwrap_or_else(|| "09:00".into());
     Ok(settings)
@@ -548,6 +608,19 @@ mod tests {
             connection.execute_batch("CREATE TABLE tasks (id TEXT PRIMARY KEY, title TEXT, notes TEXT, completed INTEGER, category_id TEXT, priority TEXT, due_date TEXT, created_at TEXT, updated_at TEXT, completed_at TEXT); INSERT INTO tasks VALUES ('old', 'Existing task', '', 0, NULL, 'none', '2026-01-01', '2026-01-01', '2026-01-01', NULL);").unwrap();
         }
         let store = Store::open(&path).unwrap();
+        assert!(!store.settings().unwrap().briefing_on_open);
+        store.set_setting("briefing_on_open", "true").unwrap();
+        assert!(store.settings().unwrap().briefing_on_open);
+        assert!(store.voice_provider().unwrap().is_none());
+        store
+            .set_voice_provider(
+                "http://127.0.0.1:9000/v1/audio/transcriptions",
+                "local-model",
+            )
+            .unwrap();
+        assert_eq!(store.voice_provider().unwrap().unwrap().1, "local-model");
+        store.clear_voice_provider().unwrap();
+        assert!(store.voice_provider().unwrap().is_none());
         assert_eq!(store.snapshot().unwrap().tasks[0].due_time, None);
         store
             .create_task(TaskDraft {
@@ -573,6 +646,7 @@ mod tests {
         );
         drop(store);
         let reopened = Store::open(&path).unwrap();
+        assert!(reopened.settings().unwrap().briefing_on_open);
         assert_eq!(reopened.snapshot().unwrap().tasks.len(), 2);
         assert_eq!(
             reopened

@@ -33,6 +33,7 @@ export interface Settings {
   speechRate: number
   speechVolume: number
   dailyBriefing: boolean
+  briefingOnOpen: boolean
   briefingTime: string
 }
 
@@ -60,5 +61,6 @@ export interface SettingsPatch {
   speechRate?: number
   speechVolume?: number
   dailyBriefing?: boolean
+  briefingOnOpen?: boolean
   briefingTime?: string
 }

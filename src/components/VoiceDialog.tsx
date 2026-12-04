@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, LoaderCircle, Mic, Square, X } from 'lucide-react'
-import { api, draftFromTask, emptyDraft } from '../lib/api'
+import { api, draftFromTask, emptyDraft, type VoiceProviderStatus } from '../lib/api'
 import { formatDueDate } from '../lib/dates'
 import type { AppData, Task } from '../lib/types'
 import { startRecording, type Recording } from '../voice/audioCapture'
@@ -38,13 +38,29 @@ export function VoiceDialog({ data, onSaved, onClose, onSpeak, onViewDate }: Pro
   const [result, setResult] = useState('')
   const [selectedId, setSelectedId] = useState('')
   const [matches, setMatches] = useState<Task[]>([])
+  const [provider, setProvider] = useState<VoiceProviderStatus | null>(null)
+  const [setupOpen, setSetupOpen] = useState(false)
+  const [url, setUrl] = useState('https://api.openai.com/v1/audio/transcriptions')
+  const [model, setModel] = useState('gpt-4o-mini-transcribe')
+  const [apiKey, setApiKey] = useState('')
+  const [removeKey, setRemoveKey] = useState(false)
+  const [confirmRemove, setConfirmRemove] = useState(false)
+  const [setupBusy, setSetupBusy] = useState(false)
+  const [loginStarted, setLoginStarted] = useState(false)
   const recording = useRef<Recording | null>(null)
   const mounted = useRef(true)
   const busy = useRef(false)
 
   useEffect(() => {
     mounted.current = true
-    void api.voiceProviderStatus().catch((cause: unknown) => {
+    void api.voiceProviderStatus().then((status) => {
+      if (mounted.current) {
+        setProvider(status)
+        setSetupOpen(!status.configured)
+        setUrl(status.url ?? 'https://api.openai.com/v1/audio/transcriptions')
+        setModel(status.model ?? 'gpt-4o-mini-transcribe')
+      }
+    }).catch((cause: unknown) => {
       if (mounted.current) {
         setError(cause instanceof Error ? cause.message : String(cause))
         setStage('error')
@@ -72,6 +88,90 @@ export function VoiceDialog({ data, onSaved, onClose, onSpeak, onViewDate }: Pro
     return () => window.clearInterval(timer)
   }, [stage])
 
+  const saveProvider = async () => {
+    if (setupBusy) return
+    setSetupBusy(true)
+    setError('')
+    try {
+      const status = await api.saveVoiceProvider(url.trim(), model.trim(), apiKey || null, removeKey)
+      if (!mounted.current) return
+      setProvider(status)
+      setApiKey('')
+      setRemoveKey(false)
+      setSetupOpen(false)
+      setStage('idle')
+    } catch (cause) {
+      if (mounted.current) setError(cause instanceof Error ? cause.message : String(cause))
+    } finally {
+      if (mounted.current) setSetupBusy(false)
+    }
+  }
+
+  const removeProvider = async () => {
+    if (setupBusy) return
+    setSetupBusy(true)
+    setError('')
+    try {
+      const status = await api.removeVoiceProvider()
+      if (!mounted.current) return
+      setProvider(status)
+      setApiKey('')
+      setConfirmRemove(false)
+      setUrl('https://api.openai.com/v1/audio/transcriptions')
+      setModel('gpt-4o-mini-transcribe')
+      setSetupOpen(true)
+    } catch (cause) {
+      if (mounted.current) setError(cause instanceof Error ? cause.message : String(cause))
+    } finally {
+      if (mounted.current) setSetupBusy(false)
+    }
+  }
+
+  const selectCodex = async () => {
+    setSetupBusy(true)
+    setError('')
+    try {
+      const status = await api.selectCodexVoice()
+      if (mounted.current) {
+        setProvider(status)
+        setSetupOpen(!status.configured)
+      }
+    } catch (cause) {
+      if (mounted.current) setError(cause instanceof Error ? cause.message : String(cause))
+    } finally {
+      if (mounted.current) setSetupBusy(false)
+    }
+  }
+
+  const checkCodex = async () => {
+    setSetupBusy(true)
+    setError('')
+    try {
+      const status = await api.voiceProviderStatus()
+      if (mounted.current) {
+        setProvider(status)
+        setSetupOpen(!status.configured)
+      }
+    } catch (cause) {
+      if (mounted.current) setError(cause instanceof Error ? cause.message : String(cause))
+    } finally {
+      if (mounted.current) setSetupBusy(false)
+    }
+  }
+
+  const startCodexLogin = async () => {
+    setSetupBusy(true)
+    setError('')
+    try {
+      await api.startCodexLogin()
+      if (mounted.current) setLoginStarted(true)
+    } catch (cause) {
+      if (mounted.current) setError(cause instanceof Error ? cause.message : String(cause))
+    } finally {
+      if (mounted.current) setSetupBusy(false)
+    }
+  }
+
   const interpret = (text: string) => {
     setStage('interpreting')
     const parsed = parseVoiceCommand(text)
@@ -88,7 +188,12 @@ export function VoiceDialog({ data, onSaved, onClose, onSpeak, onViewDate }: Pro
     setStage('permission')
     setElapsed(0)
     try {
-      await api.voiceProviderStatus()
+      const status = await api.voiceProviderStatus()
+      setProvider(status)
+      if (!status.configured) {
+        setSetupOpen(true)
+        throw new Error(status.error ?? 'Set up voice recognition before recording.')
+      }
       const next = await startRecording(
         (audio) => {
           recording.current = null
@@ -198,8 +303,59 @@ export function VoiceDialog({ data, onSaved, onClose, onSpeak, onViewDate }: Pro
           <button type="button" className="icon-button" aria-label="Close voice assistant" onClick={onClose}><X size={17} /></button>
         </header>
         <div className="dialog-body voice-body">
-          <p className="voice-hint">Speak a short command, like “Add buy milk to today” or “What do I need to do today?” Audio is not saved.</p>
-          {stage === 'idle' || stage === 'error' || stage === 'success' || stage === 'review' ? (
+          <p className="voice-hint">Say “I need to buy vegetables today” or “What do I need to do today?” Review the result and tap Add this task to save. Audio is not saved.</p>
+          {provider?.source === 'environment' ? <p className="voice-hint">Provider is managed by this app’s environment.</p> : null}
+          {provider?.source !== 'environment' ? <div className="voice-codex">
+            <strong>ChatGPT sign-in via Codex</strong>
+            <p className="voice-hint">Requires the official Codex CLI and a compatible ChatGPT subscription. No separate API key. This unofficial integration uses an undocumented voice endpoint and may stop working.</p>
+            {provider?.source === 'codex' ? (
+              <>
+                {provider.configured ? <p role="status">Connected{provider.account ? ` · ${provider.account}` : ''}</p>
+                  : <p role="status">{provider.error ?? 'Checking Codex sign-in…'}</p>}
+                {!provider.configured ? <div className="voice-codex-actions">
+                  <button type="button" className="button-secondary" disabled={setupBusy}
+                    onClick={() => void startCodexLogin()}>Sign in with ChatGPT</button>
+                  <button type="button" className="button-secondary" disabled={setupBusy}
+                    onClick={() => void checkCodex()}>I've signed in · check again</button>
+                </div> : null}
+                {loginStarted && !provider.configured ? <p className="voice-hint">Finish sign-in in the Codex window or browser, then check again. Tend never asks for your password.</p> : null}
+              </>
+            ) : <button type="button" className="button-secondary" disabled={setupBusy}
+              onClick={() => void selectCodex()}>Use ChatGPT sign-in</button>}
+          </div> : null}
+          {provider?.source !== 'environment' ? (
+            <button type="button" className="voice-setup-link" onClick={() => setSetupOpen((open) => !open)}
+              aria-expanded={setupOpen}>{setupOpen ? 'Hide custom provider setup' : provider?.source === 'saved' ? 'Change custom provider' : 'Use an OpenAI-compatible provider instead'}</button>
+          ) : null}
+          {setupOpen && provider?.source !== 'environment' ? (
+            <form className="voice-setup" onSubmit={(event) => { event.preventDefault(); void saveProvider() }}>
+              <p className="voice-hint">Alternatively, use a documented OpenAI-compatible transcription provider with a provider API key or a compatible local server.</p>
+              <label className="field"><span className="field-label">Transcription URL</span>
+                <input className="field-control" type="url" required value={url} onChange={(event) => setUrl(event.target.value)}
+                  placeholder="https://api.openai.com/v1/audio/transcriptions" autoComplete="url" /></label>
+              <label className="field"><span className="field-label">Model</span>
+                <input className="field-control" required maxLength={100} value={model} onChange={(event) => setModel(event.target.value)}
+                  placeholder="gpt-4o-mini-transcribe" /></label>
+              <label className="field"><span className="field-label">API key {provider?.hasKey ? '(saved — leave blank to keep it)' : '(optional for local servers)'}</span>
+                <input className="field-control" type="password" value={apiKey} maxLength={2048}
+                  onChange={(event) => { setApiKey(event.target.value); setRemoveKey(false) }}
+                  autoComplete="new-password" placeholder={provider?.hasKey ? '•••••••• (saved securely)' : 'Enter your provider key if required'} /></label>
+              {provider?.hasKey ? <label className="voice-remove-key"><input type="checkbox" checked={removeKey}
+                onChange={(event) => { setRemoveKey(event.target.checked); if (event.target.checked) setApiKey('') }} /> Remove saved API key</label> : null}
+              <button type="submit" className="button-primary" disabled={setupBusy || !url.trim() || !model.trim()}>
+                {setupBusy ? <LoaderCircle size={15} className="spin" /> : <Check size={15} />} Save voice connection
+              </button>
+              {provider?.source === 'saved' ? (
+                confirmRemove ? <div className="voice-remove-confirm">
+                  <span>Remove the saved connection and key? Tasks stay safe.</span>
+                  <button type="button" className="danger-text" disabled={setupBusy} onClick={() => void removeProvider()}>Remove</button>
+                  <button type="button" className="quiet-text" onClick={() => setConfirmRemove(false)}>Keep</button>
+                </div> : <button type="button" className="quiet-text voice-remove-link" onClick={() => setConfirmRemove(true)}>Remove saved connection</button>
+              ) : null}
+              <p className="voice-hint">Remote providers receive your recording. The key is stored in Windows Credential Manager, not in task data.</p>
+            </form>
+          ) : null}
+          {provider?.configured && (stage === 'idle' || stage === 'error' || stage === 'success' || stage === 'review') ? (
             <button type="button" className="button-primary" onClick={() => void start()}><Mic size={16} /> Speak a task</button>
           ) : null}
           {stage === 'permission' ? <p role="status"><LoaderCircle size={16} className="spin" /> Waiting for microphone permission…</p> : null}
@@ -224,7 +380,7 @@ export function VoiceDialog({ data, onSaved, onClose, onSpeak, onViewDate }: Pro
                 <label key={task.id}><input type="radio" name="voice-match" checked={selectedId === task.id} onChange={() => { setSelectedId(task.id); setError('') }} /> {task.title} · {task.dueDate ?? 'No date'}</label>
               ))}</fieldset> : null}
               {command.intent !== 'unknown' ? <button type="button" className={command.intent === 'delete_task' ? 'button-secondary' : 'button-primary'} onClick={() => void execute()}>
-                {command.intent === 'delete_task' ? 'Confirm deletion' : 'Confirm command'}
+                {command.intent === 'delete_task' ? 'Confirm deletion' : command.intent === 'add_task' ? 'Add this task' : 'Confirm command'}
               </button> : null}
             </div>
           ) : null}
