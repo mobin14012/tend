@@ -61,6 +61,9 @@ CREATE INDEX IF NOT EXISTS idx_notes_updated
   ON notes(updated_at DESC);
 "#;
 
+const NOTE_CHANGED: &str =
+    "This note was changed or deleted in another window. Reopen Notes to see the latest version.";
+
 pub struct Store {
     connection: Mutex<Connection>,
 }
@@ -183,7 +186,12 @@ impl Store {
         Ok(notes)
     }
 
-    pub fn save_note(&self, id: Option<&str>, title: &str, body: &str) -> Result<Note, String> {
+    pub fn save_note(
+        &self,
+        previous: Option<&Note>,
+        title: &str,
+        body: &str,
+    ) -> Result<Note, String> {
         let title = title.trim();
         if title.is_empty() || title.chars().count() > 120 {
             return Err("Give the note a title of up to 120 characters.".into());
@@ -193,55 +201,72 @@ impl Store {
         }
         let connection = self.lock()?;
         let now = now_iso();
-        if let Some(id) = id {
+        if let Some(note) = previous {
             let updated = connection
                 .execute(
-                    "UPDATE notes SET title = ?1, body = ?2, updated_at = ?3 WHERE id = ?4",
-                    params![title, body, now, id],
+                    "UPDATE notes SET title = ?1, body = ?2, updated_at = ?3
+                     WHERE id = ?4 AND title = ?5 AND body = ?6 AND updated_at = ?7",
+                    params![
+                        title,
+                        body,
+                        now,
+                        note.id,
+                        note.title,
+                        note.body,
+                        note.updated_at
+                    ],
                 )
                 .map_err(db_error)?;
             if updated == 0 {
-                return Err("That note no longer exists. Your edits were not saved.".into());
+                return Err(NOTE_CHANGED.into());
             }
+            connection
+                .query_row(
+                    "SELECT id, title, body, created_at, updated_at FROM notes WHERE id = ?1",
+                    [&note.id],
+                    |row| {
+                        Ok(Note {
+                            id: row.get(0)?,
+                            title: row.get(1)?,
+                            body: row.get(2)?,
+                            created_at: row.get(3)?,
+                            updated_at: row.get(4)?,
+                        })
+                    },
+                )
+                .map_err(db_error)
         } else {
             let id = Uuid::new_v4().to_string();
             connection.execute(
                 "INSERT INTO notes (id, title, body, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?4)",
                 params![id, title, body, now],
             ).map_err(db_error)?;
-            return Ok(Note {
+            Ok(Note {
                 id,
                 title: title.into(),
                 body: body.into(),
                 created_at: now.clone(),
                 updated_at: now,
-            });
+            })
         }
-        connection
-            .query_row(
-                "SELECT id, title, body, created_at, updated_at FROM notes WHERE id = ?1",
-                [id.unwrap()],
-                |row| {
-                    Ok(Note {
-                        id: row.get(0)?,
-                        title: row.get(1)?,
-                        body: row.get(2)?,
-                        created_at: row.get(3)?,
-                        updated_at: row.get(4)?,
-                    })
-                },
-            )
-            .map_err(db_error)
     }
 
-    pub fn delete_note(&self, id: &str) -> Result<(), String> {
+    pub fn delete_note(&self, previous: &Note) -> Result<(), String> {
         let connection = self.lock()?;
         if connection
-            .execute("DELETE FROM notes WHERE id = ?1", [id])
+            .execute(
+                "DELETE FROM notes WHERE id = ?1 AND title = ?2 AND body = ?3 AND updated_at = ?4",
+                params![
+                    previous.id,
+                    previous.title,
+                    previous.body,
+                    previous.updated_at
+                ],
+            )
             .map_err(db_error)?
             == 0
         {
-            return Err("That note no longer exists.".into());
+            return Err(NOTE_CHANGED.into());
         }
         Ok(())
     }
@@ -705,24 +730,19 @@ mod tests {
             .save_note(None, "  Important link  ", "https://example.com")
             .unwrap();
         assert_eq!(note.title, "Important link");
-        assert!(store
-            .save_note(Some("missing"), "Title", "content")
-            .is_err());
-        assert_eq!(
-            store
-                .save_note(Some(&note.id), "Updated", "new body")
-                .unwrap()
-                .body,
-            "new body"
-        );
+        let updated = store.save_note(Some(&note), "Updated", "new body").unwrap();
+        assert_eq!(updated.body, "new body");
+        assert!(store.save_note(Some(&note), "Stale", "old body").is_err());
+        assert!(store.delete_note(&note).is_err());
         drop(store);
 
         let reopened = Store::open(&path).unwrap();
         assert_eq!(reopened.notes().unwrap()[0].title, "Updated");
         assert!(reopened.snapshot().unwrap().tasks.is_empty());
-        reopened.delete_note(&note.id).unwrap();
+        reopened.delete_note(&updated).unwrap();
         assert!(reopened.notes().unwrap().is_empty());
-        assert!(reopened.delete_note(&note.id).is_err());
+        assert!(reopened.delete_note(&updated).is_err());
+        assert!(reopened.save_note(Some(&updated), "Missing", "").is_err());
         drop(reopened);
         let _ = std::fs::remove_file(&path);
     }

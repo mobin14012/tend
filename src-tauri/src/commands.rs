@@ -25,16 +25,16 @@ pub fn list_notes(store: State<'_, Store>) -> Result<Vec<Note>, String> {
 #[tauri::command]
 pub fn save_note(
     store: State<'_, Store>,
-    id: Option<String>,
+    previous: Option<Note>,
     title: String,
     body: String,
 ) -> Result<Note, String> {
-    store.save_note(id.as_deref(), &title, &body)
+    store.save_note(previous.as_ref(), &title, &body)
 }
 
 #[tauri::command]
-pub fn delete_note(store: State<'_, Store>, id: String) -> Result<(), String> {
-    store.delete_note(&id)
+pub fn delete_note(store: State<'_, Store>, previous: Note) -> Result<(), String> {
+    store.delete_note(&previous)
 }
 
 #[tauri::command]

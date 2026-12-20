@@ -44,7 +44,7 @@ pub fn hide_main_window(app: &AppHandle) -> Result<(), String> {
 }
 
 pub fn open_main_window(app: &AppHandle) -> Result<(), String> {
-    let _ = collapse_widget(app);
+    notify_widget_blur(app);
     show_main_window(app)
 }
 

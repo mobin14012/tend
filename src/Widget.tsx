@@ -9,6 +9,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import {
   ArrowUp,
   ArrowUpRight,
+  BookOpenText,
   Check,
   ChevronDown,
   LoaderCircle,
@@ -33,6 +34,7 @@ import {
 import { sortOpenTasks } from './lib/tasks'
 import type { Task } from './lib/types'
 import { ProgressRing } from './components/ProgressRing'
+import { NotesDialog } from './components/NotesDialog'
 import { TendMark } from './components/TendMark'
 import { VoiceDialog } from './components/VoiceDialog'
 import { briefing } from './voice/speech'
@@ -51,14 +53,17 @@ export function Widget() {
   const [completing, setCompleting] = useState<Set<string>>(new Set())
   const [showError, setShowError] = useState(false)
   const [voiceOpen, setVoiceOpen] = useState(false)
+  const [notesOpen, setNotesOpen] = useState(false)
   const [voiceMessage, setVoiceMessage] = useState('')
   const { status: speechStatus, speak, stop: stopSpeech } = useSpeech()
 
   const expandedRef = useRef(false)
   const voiceOpenRef = useRef(false)
+  const notesOpenRef = useRef(false)
   const collapsingRef = useRef(false)
   const collapseTimer = useRef<number | null>(null)
   const quickInputRef = useRef<HTMLInputElement>(null)
+  const notesButtonRef = useRef<HTMLButtonElement>(null)
   const appWindow = getCurrentWindow()
 
   const dragState = useRef({
@@ -86,6 +91,18 @@ export function Widget() {
     setVoiceOpen(true)
   }, [])
 
+  const openNotes = () => {
+    if (collapsingRef.current) return
+    notesOpenRef.current = true
+    setNotesOpen(true)
+  }
+
+  const closeNotes = () => {
+    notesOpenRef.current = false
+    setNotesOpen(false)
+    window.requestAnimationFrame(() => notesButtonRef.current?.focus())
+  }
+
   const finishCollapse = useCallback(async () => {
     try {
       await api.collapseWidget()
@@ -104,7 +121,7 @@ export function Widget() {
 
   const collapse = useCallback(
     (immediate = false) => {
-      if (!expandedRef.current || collapsingRef.current) return
+      if (!expandedRef.current || collapsingRef.current || notesOpenRef.current) return
       collapsingRef.current = true
       if (immediate) {
         void finishCollapse()
@@ -172,7 +189,7 @@ export function Widget() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && expandedRef.current && !voiceOpenRef.current) {
+      if (event.key === 'Escape' && expandedRef.current && !voiceOpenRef.current && !notesOpenRef.current) {
         event.preventDefault()
         collapse()
       }
@@ -322,6 +339,12 @@ export function Widget() {
   const total = data?.tasks.length ?? 0
   const progress = total === 0 ? 0 : done / total
   const overdueCount = tasks.filter((task) => isOverdue(task.dueDate)).length
+  // Keep the draft mounted if the widget is turned off and back on.
+  const notesDialog = notesOpen ? (
+    <div hidden={!expanded}>
+      <NotesDialog active={expanded} onClose={closeNotes} />
+    </div>
+  ) : null
 
   if (!expanded) {
     return (
@@ -329,8 +352,9 @@ export function Widget() {
         <button
           type="button"
           className={`widget-orb ${showError ? 'has-error' : ''}`}
-          aria-label="Open Tend task widget"
-          title={error ? `Tend: ${error}` : 'Open tasks · drag to move'}
+          aria-label="Open Tend widget"
+          title={error ? `Tend: ${error}` : 'Open Tend · drag to move'}
+          onClick={(event) => { if (event.detail === 0) void expand() }}
           onPointerDown={handlePointerDown}
           onPointerMove={(event) => void handlePointerMove(event)}
           onPointerUp={handlePointerUp}
@@ -358,6 +382,7 @@ export function Widget() {
             <span className="widget-loading-dot" aria-hidden="true" />
           ) : null}
         </button>
+        {notesDialog}
       </div>
     )
   }
@@ -367,11 +392,21 @@ export function Widget() {
       <section
         className={`widget-panel ${leaving ? 'is-leaving' : ''}`}
         aria-label="Tend quick tasks"
+        inert={notesOpen}
       >
         <header className="widget-head">
           <div className="widget-head-top">
             <span className="widget-date">{formatUppercaseDate()}</span>
             <div className="widget-head-actions">
+              <button
+                ref={notesButtonRef}
+                type="button"
+                className="widget-icon-button widget-notes-button"
+                aria-haspopup="dialog"
+                onClick={openNotes}
+              >
+                <BookOpenText size={14} /> Notes
+              </button>
               <button type="button" className={`widget-icon-button ${voiceOpen ? 'is-active' : ''}`}
                 aria-label="Speak a task" title="Speak a task" onClick={openVoice}>
                 <Mic size={15} />
@@ -530,6 +565,7 @@ export function Widget() {
         </footer>
         {voiceMessage ? <p className="widget-voice-error" role="alert">{voiceMessage}</p> : null}
       </section>
+      {notesDialog}
       {voiceOpen && data ? <VoiceDialog data={data} onSaved={setData}
         onClose={closeVoice} onSpeak={(text) => { speak(text, data.settings) }}
         onViewDate={() => {}} /> : null}

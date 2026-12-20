@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { BookOpenText, Check, LoaderCircle, Plus, Trash2, X } from 'lucide-react'
 import { api } from '../lib/api'
 import type { Note } from '../lib/types'
 
 interface Props {
+  active?: boolean
   onClose: () => void
 }
 
-export function NotesDialog({ onClose }: Props) {
+export function NotesDialog({ active = true, onClose }: Props) {
+  const dialogRef = useRef<HTMLDivElement>(null)
   const [notes, setNotes] = useState<Note[]>([])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
@@ -56,6 +58,11 @@ export function NotesDialog({ onClose }: Props) {
   }
 
   useEffect(() => {
+    if (active) dialogRef.current?.focus()
+  }, [active])
+
+  useEffect(() => {
+    if (!active) return
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       event.preventDefault()
@@ -104,7 +111,7 @@ export function NotesDialog({ onClose }: Props) {
     setBusy(true)
     setError('')
     try {
-      const saved = await api.saveNote(selectedId, title, body)
+      const saved = await api.saveNote(selected ?? null, title, body)
       setNotes((items) => [saved, ...items.filter((note) => note.id !== saved.id)])
       setSelectedId(saved.id)
       setTitle(saved.title)
@@ -117,12 +124,12 @@ export function NotesDialog({ onClose }: Props) {
   }
 
   const remove = async () => {
-    if (busy || !selectedId) return
+    if (busy || !selected) return
     setBusy(true)
     setError('')
     try {
-      await api.deleteNote(selectedId)
-      const remaining = notes.filter((note) => note.id !== selectedId)
+      await api.deleteNote(selected)
+      const remaining = notes.filter((note) => note.id !== selected.id)
       setNotes(remaining)
       setSelectedId(remaining[0]?.id ?? null)
       setTitle(remaining[0]?.title ?? '')
@@ -140,7 +147,8 @@ export function NotesDialog({ onClose }: Props) {
     <div className="modal-backdrop" onMouseDown={(event) => {
       if (event.target === event.currentTarget) requestClose()
     }}>
-      <div className="dialog notes-dialog" role="dialog" aria-modal="true" aria-labelledby="notes-title">
+      <div ref={dialogRef} className="dialog notes-dialog" role="dialog" aria-modal="true"
+        aria-labelledby="notes-title" tabIndex={-1}>
         <header className="dialog-head">
           <div><span className="eyebrow">Keep what matters close</span><h2 id="notes-title">Notes</h2></div>
           <button type="button" className="icon-button" aria-label="Close notes" onClick={requestClose}><X size={17} /></button>

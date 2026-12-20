@@ -117,7 +117,10 @@ h3 { font-size: clamp(1.35rem, 2.5vw, 2.1rem); }
 .feature-tag { display: inline-block; margin-bottom: 15px; padding: 5px 9px; border: 1px solid currentColor; border-radius: 100px; color: var(--forest); font: 700 .69rem/1.4 ui-monospace, "Cascadia Mono", monospace; letter-spacing: .065em; }
 .feature-notes .feature-tag { color: #42398c; }
 .feature-copy > p:last-child, .more-features p, .steps p { margin-top: 12px; color: var(--muted); }
-.notes-shot { width: calc(100% - clamp(20px, 4vw, 52px)); margin: auto 0 0 auto; border-radius: 13px 0 0; box-shadow: -4px 4px 26px #21234c36; }
+.notes-preview { position: relative; margin-top: auto; padding: 0 18px 20px; }
+.notes-shot { width: 78%; border-radius: 13px; box-shadow: -4px 4px 26px #21234c36; }
+.widget-notes-shot { position: absolute; right: 4%; bottom: 12px; width: 34%; border-radius: 10px; filter: drop-shadow(0 8px 13px #21234c48); }
+.widget-notes-shot img { border-radius: inherit; }
 .orb-display {
   display: flex;
   align-items: center;
