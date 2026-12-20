@@ -129,3 +129,7 @@ Run `npm run package` to build the Windows installer. The setup file is written 
 - [`src-tauri/src/database.rs`](src-tauri/src/database.rs) stores tasks, notes, lists, and settings in SQLite. [`src-tauri/src/system.rs`](src-tauri/src/system.rs) manages widget placement, the system tray, and startup behavior.
 
 Built with Tauri, React, TypeScript, Rust, and SQLite.
+
+## License
+
+[MIT](LICENSE)
