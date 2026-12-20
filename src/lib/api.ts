@@ -3,6 +3,7 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import type {
   AppData,
   Category,
+  Note,
   Priority,
   SettingsPatch,
   Task,
@@ -21,6 +22,10 @@ export interface VoiceProviderStatus {
 
 export const api = {
   getAppData: () => invoke<AppData>('get_app_data'),
+  listNotes: () => invoke<Note[]>('list_notes'),
+  saveNote: (id: string | null, title: string, body: string) =>
+    invoke<Note>('save_note', { id, title, body }),
+  deleteNote: (id: string) => invoke<void>('delete_note', { id }),
   transcribeAudio: (audio: Uint8Array, language: 'auto' | 'en' | 'bn') =>
     invoke<string>('transcribe_audio', { audio: Array.from(audio), language: language === 'auto' ? null : language, prompt: null }),
   voiceProviderStatus: () => invoke<VoiceProviderStatus>('voice_provider_status'),

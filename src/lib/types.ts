@@ -22,6 +22,14 @@ export interface Category {
   createdAt: string
 }
 
+export interface Note {
+  id: string
+  title: string
+  body: string
+  createdAt: string
+  updatedAt: string
+}
+
 export interface Settings {
   widgetEnabled: boolean
   theme: Theme

@@ -2,7 +2,7 @@ use tauri::{AppHandle, Emitter, State};
 
 use crate::{
     database::Store,
-    models::{AppData, SettingsPatch, TaskDraft},
+    models::{AppData, Note, SettingsPatch, TaskDraft},
     system, transcription,
 };
 
@@ -15,6 +15,26 @@ pub fn publish_data(app: &AppHandle, store: &Store) -> Result<AppData, String> {
 #[tauri::command]
 pub fn get_app_data(store: State<'_, Store>) -> Result<AppData, String> {
     store.snapshot()
+}
+
+#[tauri::command]
+pub fn list_notes(store: State<'_, Store>) -> Result<Vec<Note>, String> {
+    store.notes()
+}
+
+#[tauri::command]
+pub fn save_note(
+    store: State<'_, Store>,
+    id: Option<String>,
+    title: String,
+    body: String,
+) -> Result<Note, String> {
+    store.save_note(id.as_deref(), &title, &body)
+}
+
+#[tauri::command]
+pub fn delete_note(store: State<'_, Store>, id: String) -> Result<(), String> {
+    store.delete_note(&id)
 }
 
 #[tauri::command]

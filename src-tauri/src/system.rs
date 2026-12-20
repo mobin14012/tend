@@ -8,10 +8,10 @@ use tauri_plugin_autostart::ManagerExt;
 
 use crate::{commands, database::Store};
 
-const WIDGET_WIDTH: f64 = 76.0;
-const WIDGET_HEIGHT: f64 = 76.0;
-const WIDGET_EXPANDED_WIDTH: f64 = 372.0;
-const WIDGET_EXPANDED_HEIGHT: f64 = 488.0;
+const WIDGET_WIDTH: f64 = 60.0;
+const WIDGET_HEIGHT: f64 = 60.0;
+const WIDGET_EXPANDED_WIDTH: f64 = 344.0;
+const WIDGET_EXPANDED_HEIGHT: f64 = 456.0;
 const SCREEN_MARGIN: f64 = 8.0;
 
 pub struct TrayMenuState {
@@ -198,7 +198,7 @@ pub fn collapse_widget(app: &AppHandle) -> Result<(), String> {
 pub fn save_widget_position(app: &AppHandle, x: i32, y: i32) -> Result<(), String> {
     let store = app.state::<Store>();
     let window = widget_window(app)?;
-    let size = window.outer_size().unwrap_or(PhysicalSize::new(76, 76));
+    let size = window.outer_size().unwrap_or(PhysicalSize::new(60, 60));
     let monitor = monitor_for_point(app, x, y)
         .or_else(|| window.current_monitor().ok().flatten())
         .or_else(|| primary_monitor(app))

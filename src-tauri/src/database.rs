@@ -8,7 +8,7 @@ use chrono::{NaiveDate, SecondsFormat, Utc};
 use rusqlite::{params, Connection, OptionalExtension};
 use uuid::Uuid;
 
-use crate::models::{AppData, Category, Priority, Settings, Task, TaskDraft, Theme};
+use crate::models::{AppData, Category, Note, Priority, Settings, Task, TaskDraft, Theme};
 
 const SCHEMA: &str = r#"
 PRAGMA journal_mode = WAL;
@@ -35,6 +35,14 @@ CREATE TABLE IF NOT EXISTS tasks (
   completed_at TEXT
 );
 
+CREATE TABLE IF NOT EXISTS notes (
+  id TEXT PRIMARY KEY NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY NOT NULL,
   value TEXT NOT NULL
@@ -49,6 +57,8 @@ CREATE INDEX IF NOT EXISTS idx_tasks_completed_due
   ON tasks(completed, due_date);
 CREATE INDEX IF NOT EXISTS idx_tasks_category
   ON tasks(category_id);
+CREATE INDEX IF NOT EXISTS idx_notes_updated
+  ON notes(updated_at DESC);
 "#;
 
 pub struct Store {
@@ -150,6 +160,90 @@ impl Store {
     pub fn settings(&self) -> Result<Settings, String> {
         let connection = self.lock()?;
         read_settings(&connection)
+    }
+
+    pub fn notes(&self) -> Result<Vec<Note>, String> {
+        let connection = self.lock()?;
+        let mut statement = connection
+            .prepare("SELECT id, title, body, created_at, updated_at FROM notes ORDER BY updated_at DESC, id DESC")
+            .map_err(db_error)?;
+        let notes = statement
+            .query_map([], |row| {
+                Ok(Note {
+                    id: row.get(0)?,
+                    title: row.get(1)?,
+                    body: row.get(2)?,
+                    created_at: row.get(3)?,
+                    updated_at: row.get(4)?,
+                })
+            })
+            .map_err(db_error)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(db_error)?;
+        Ok(notes)
+    }
+
+    pub fn save_note(&self, id: Option<&str>, title: &str, body: &str) -> Result<Note, String> {
+        let title = title.trim();
+        if title.is_empty() || title.chars().count() > 120 {
+            return Err("Give the note a title of up to 120 characters.".into());
+        }
+        if body.chars().count() > 20_000 {
+            return Err("Keep notes under 20,000 characters.".into());
+        }
+        let connection = self.lock()?;
+        let now = now_iso();
+        if let Some(id) = id {
+            let updated = connection
+                .execute(
+                    "UPDATE notes SET title = ?1, body = ?2, updated_at = ?3 WHERE id = ?4",
+                    params![title, body, now, id],
+                )
+                .map_err(db_error)?;
+            if updated == 0 {
+                return Err("That note no longer exists. Your edits were not saved.".into());
+            }
+        } else {
+            let id = Uuid::new_v4().to_string();
+            connection.execute(
+                "INSERT INTO notes (id, title, body, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?4)",
+                params![id, title, body, now],
+            ).map_err(db_error)?;
+            return Ok(Note {
+                id,
+                title: title.into(),
+                body: body.into(),
+                created_at: now.clone(),
+                updated_at: now,
+            });
+        }
+        connection
+            .query_row(
+                "SELECT id, title, body, created_at, updated_at FROM notes WHERE id = ?1",
+                [id.unwrap()],
+                |row| {
+                    Ok(Note {
+                        id: row.get(0)?,
+                        title: row.get(1)?,
+                        body: row.get(2)?,
+                        created_at: row.get(3)?,
+                        updated_at: row.get(4)?,
+                    })
+                },
+            )
+            .map_err(db_error)
+    }
+
+    pub fn delete_note(&self, id: &str) -> Result<(), String> {
+        let connection = self.lock()?;
+        if connection
+            .execute("DELETE FROM notes WHERE id = ?1", [id])
+            .map_err(db_error)?
+            == 0
+        {
+            return Err("That note no longer exists.".into());
+        }
+        Ok(())
     }
 
     pub fn voice_provider(&self) -> Result<Option<(String, String)>, String> {
@@ -599,6 +693,39 @@ fn db_error(error: rusqlite::Error) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn notes_survive_reopening_without_changing_tasks() {
+        let path = std::env::temp_dir().join(format!("tend-notes-test-{}.sqlite3", Uuid::new_v4()));
+        let store = Store::open(&path).unwrap();
+        assert!(store.notes().unwrap().is_empty());
+        assert!(store.save_note(None, "   ", "content").is_err());
+        assert!(store.save_note(None, "Title", &"a".repeat(20_001)).is_err());
+        let note = store
+            .save_note(None, "  Important link  ", "https://example.com")
+            .unwrap();
+        assert_eq!(note.title, "Important link");
+        assert!(store
+            .save_note(Some("missing"), "Title", "content")
+            .is_err());
+        assert_eq!(
+            store
+                .save_note(Some(&note.id), "Updated", "new body")
+                .unwrap()
+                .body,
+            "new body"
+        );
+        drop(store);
+
+        let reopened = Store::open(&path).unwrap();
+        assert_eq!(reopened.notes().unwrap()[0].title, "Updated");
+        assert!(reopened.snapshot().unwrap().tasks.is_empty());
+        reopened.delete_note(&note.id).unwrap();
+        assert!(reopened.notes().unwrap().is_empty());
+        assert!(reopened.delete_note(&note.id).is_err());
+        drop(reopened);
+        let _ = std::fs::remove_file(&path);
+    }
 
     #[test]
     fn migrates_existing_tasks_and_persists_date_and_time() {

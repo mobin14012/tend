@@ -23,9 +23,9 @@ html[data-window='widget'] #root {
 .widget-orb {
   position: relative;
   display: grid;
-  width: 64px;
-  height: 64px;
-  flex: 0 0 64px;
+  width: 48px;
+  height: 48px;
+  flex: 0 0 48px;
   place-items: center;
   padding: 0;
   border-radius: 50%;
@@ -38,7 +38,7 @@ html[data-window='widget'] #root {
 .widget-orb-halo {
   position: absolute;
   z-index: 0;
-  inset: 10px;
+  inset: 8px;
   border-radius: 50%;
   background: var(--accent);
   opacity: 0.085;
@@ -66,7 +66,7 @@ html[data-window='widget'] #root {
 .widget-orb-face {
   position: absolute;
   z-index: 2;
-  inset: 7px;
+  inset: 5px;
   display: grid;
   place-items: center;
   overflow: hidden;
@@ -117,6 +117,8 @@ html[data-window='widget'] #root {
 }
 
 .widget-orb-face svg {
+  width: 17px;
+  height: 17px;
   filter: drop-shadow(0 0 8px color-mix(in srgb, var(--accent) 35%, transparent));
 }
 

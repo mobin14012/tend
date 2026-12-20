@@ -23,6 +23,7 @@ import { TaskRow } from './components/TaskRow'
 import { TendMark } from './components/TendMark'
 import { WindowControls } from './components/WindowControls'
 import { VoiceDialog } from './components/VoiceDialog'
+import { NotesDialog } from './components/NotesDialog'
 import { briefing } from './voice/speech'
 import { shouldReadBriefingOnOpen } from './voice/briefingOnOpen'
 import { useSpeech } from './voice/useSpeech'
@@ -39,6 +40,7 @@ export function MainApp() {
   const [dialog, setDialog] = useState<DialogState>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [voiceOpen, setVoiceOpen] = useState(false)
+  const [notesOpen, setNotesOpen] = useState(false)
   const { status: speechStatus, speak, stop, togglePause, message: speechMessage } = useSpeech()
   const [settingsFocusLists, setSettingsFocusLists] = useState(false)
   const [widgetBusy, setWidgetBusy] = useState(false)
@@ -190,14 +192,14 @@ export function MainApp() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'n') {
-        if (dialog || settingsOpen) return
+        if (dialog || settingsOpen || notesOpen) return
         event.preventDefault()
         openNewTask()
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [dialog, settingsOpen, openNewTask])
+  }, [dialog, settingsOpen, notesOpen, openNewTask])
 
   if (error && !data) {
     return (
@@ -362,6 +364,8 @@ export function MainApp() {
           onView={setView}
           onWidgetToggle={(enabled) => void handleWidgetToggle(enabled)}
           onOpenSettings={openSettings}
+          onOpenNotes={() => setNotesOpen(true)}
+          notesOpen={notesOpen}
         />
 
         <main className="content">
@@ -486,6 +490,7 @@ export function MainApp() {
           onOpenVoice={() => { setSettingsOpen(false); setVoiceOpen(true) }}
         />
       ) : null}
+      {notesOpen ? <NotesDialog onClose={() => setNotesOpen(false)} /> : null}
       {voiceOpen ? <VoiceDialog data={data} onSaved={setData} onClose={() => setVoiceOpen(false)}
         onSpeak={(text) => { speak(text, data.settings) }}
         onViewDate={(date) => { if (date === todayKey()) setView('today'); else if (date === yesterdayKey()) setView('yesterday'); else setView('all') }} /> : null}

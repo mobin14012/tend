@@ -4,6 +4,7 @@ import {
   History,
   CheckCircle2,
   Layers3,
+  BookOpenText,
   Plus,
   Settings2,
   Sun,
@@ -23,6 +24,8 @@ interface SidebarProps {
   onView: (view: ViewId) => void
   onWidgetToggle: (enabled: boolean) => void
   onOpenSettings: (focusLists?: boolean) => void
+  onOpenNotes: () => void
+  notesOpen: boolean
 }
 
 export function Sidebar({
@@ -32,6 +35,8 @@ export function Sidebar({
   onView,
   onWidgetToggle,
   onOpenSettings,
+  onOpenNotes,
+  notesOpen,
 }: SidebarProps) {
   const openTasks = data.tasks.filter((task) => !task.completed)
   const upcomingCount = openTasks.filter((task) => task.dueDate && task.dueDate > todayKey()).length
@@ -84,6 +89,12 @@ export function Sidebar({
             active={view === 'completed'}
             onClick={() => onView('completed')}
           />
+        </section>
+
+        <section className="sidebar-lists" aria-label="Notes">
+          <div className="sidebar-section-head"><span>Your space</span></div>
+          <SidebarItem icon={<BookOpenText size={16} />} label="Notes"
+            active={notesOpen} onClick={onOpenNotes} />
         </section>
 
         <section className="sidebar-lists" aria-label="Task lists">
@@ -186,7 +197,7 @@ export function Sidebar({
 interface SidebarItemProps {
   icon: ReactNode
   label: string
-  count: number
+  count?: number
   active: boolean
   onClick: () => void
 }
@@ -200,7 +211,7 @@ function SidebarItem({ icon, label, count, active, onClick }: SidebarItemProps) 
     >
       <span className="sidebar-item-icon">{icon}</span>
       <span className="sidebar-item-label">{label}</span>
-      <span className="sidebar-item-count">{count}</span>
+      {count !== undefined ? <span className="sidebar-item-count">{count}</span> : null}
     </button>
   )
 }

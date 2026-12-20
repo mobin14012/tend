@@ -342,14 +342,14 @@ export function Widget() {
           <span className="widget-orb-halo" aria-hidden="true" />
           <ProgressRing
             progress={progress}
-            size={64}
+            size={48}
             stroke={1.35}
             className="widget-orb-progress"
             trackOpacity={0.12}
           />
           <span className="widget-orb-face" aria-hidden="true">
             <span className="widget-orb-shine" />
-            <Check size={21} strokeWidth={2.4} />
+            <Check size={17} strokeWidth={2.4} />
           </span>
           {overdueCount > 0 ? (
             <span className="widget-overdue-dot" title={`${overdueCount} overdue`} />

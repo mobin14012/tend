@@ -85,6 +85,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_app_data,
+            commands::list_notes,
+            commands::save_note,
+            commands::delete_note,
             commands::transcribe_audio,
             commands::voice_provider_status,
             commands::save_voice_provider,

@@ -6,9 +6,10 @@ A calm, local-first to-do app for Windows: a tiny always-on-top orb that expands
 
 ## What it does
 
-- **Floating widget** — a 76 × 76 always-on-top orb. Click to expand into a compact task panel, drag the orb to move it, and collapse by clicking away or pressing `Esc`.
+- **Floating widget** — a 60 × 60 always-on-top orb. Click to expand into a compact task panel, drag the orb to move it, and collapse by clicking away or pressing `Esc`.
 - **Two-way sync** — completing a task in the widget updates the main window immediately, and vice versa.
 - **Task manager** — create, edit, complete, and delete tasks; organize them with lists (categories), priorities, notes, and optional due dates.
+- **Notes** — keep general text and links in a dedicated, local Notes area. Save changes explicitly; confirm before deleting a note. Notes are not encrypted, so don't use them for passwords or recovery codes.
 - **Persistent and local** — tasks, settings, and widget position live in a local SQLite database. No Tend account or telemetry. Voice recognition sends recordings to your selected provider (ChatGPT through Codex by default).
 - **Windows integration** — close to tray, tray menu, single instance, optional launch at login, and a `--background` startup mode used by autostart.
 - **Themes** — dark, light, or follow the system.
@@ -37,7 +38,7 @@ Open **Speak a task** from the capture bar, allow microphone access in Windows, 
 
 ## Run it
 
-Download the Windows installer from the [latest release](https://github.com/mobin14012/tend/releases/latest).
+[Visit the Tend website](https://mobin14012.github.io/tend/) for screenshots and the Windows installer, or browse the [latest release](https://github.com/mobin14012/tend/releases/latest).
 
 For development you need Node.js 20+, Rust (MSVC), and the Visual Studio C++ build tools.
 
